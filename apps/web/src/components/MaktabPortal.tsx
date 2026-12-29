@@ -1,27 +1,43 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  Award,
   BookOpen,
   Calendar,
   CheckSquare,
   ClipboardList,
   Database,
+  FileBarChart2,
+  History,
   Home,
+  KeyRound,
   Lock,
+  LogIn,
+  LogOut,
+  Monitor,
+  Moon,
   Send,
   Settings,
   Shield,
   Sparkles,
   Star,
-  Award,
   Sun,
-  Moon,
-  Monitor,
 } from 'lucide-react';
 import { calculateUzbekSchoolMetrics, type Locale, type ThemeMode } from '@maktab/shared';
 import { DICTIONARIES } from '@/lib/i18n';
+import {
+  api,
+  clearSession,
+  getStoredToken,
+  getStoredUser,
+  type StoredUser,
+} from '@/lib/api';
+import { CredentialsTab } from './tabs/CredentialsTab';
+import { DataEntryTab } from './tabs/DataEntryTab';
+import { RolesTab } from './tabs/RolesTab';
+import { AuditLogTab, ReportsTab } from './tabs/ReportsAndAuditTab';
 
 type RoleKey = 'super_admin' | 'teacher' | 'parent' | 'student';
 type TabKey =
@@ -33,7 +49,10 @@ type TabKey =
   | 'notes'
   | 'kidsMode'
   | 'dataEntry'
+  | 'credentials'
   | 'roles'
+  | 'reports'
+  | 'audit'
   | 'settings';
 
 const INITIAL_STUDENTS = [
@@ -44,15 +63,17 @@ const INITIAL_STUDENTS = [
   { id: 's5', name: 'Karimova Sevara', cells: ['5', '5', '4', '5', '5'] },
   { id: 's6', name: 'Mirzayev Otabek', cells: ['4', '5', '5', '5', '4'] },
   { id: 's7', name: 'Nazarova Nilufar', cells: ['4', '4', 'K', '4', ''] },
-  { id: 's8', name: 'Toshpo\'latov Jahongir', cells: ['4', 'N', '4', '4', ''] },
+  { id: 's8', name: "Toshpo'latov Jahongir", cells: ['4', 'N', '4', '4', ''] },
 ];
 
+const todayIso = () => new Date().toISOString().slice(0, 10);
+
 const JOURNAL_DATES = [
-  { label: '16.12', time: '08:30', locked: true },
-  { label: '18.12', time: '10:00', locked: true },
-  { label: '21.12', time: '11:30', locked: true },
-  { label: '24.12', time: '09:15', locked: true },
-  { label: '29.12', time: '10:00', locked: false },
+  { label: '16.12', iso: '2026-12-16', time: '08:30', locked: true },
+  { label: '18.12', iso: '2026-12-18', time: '10:00', locked: true },
+  { label: '21.12', iso: '2026-12-21', time: '11:30', locked: true },
+  { label: '24.12', iso: '2026-12-24', time: '09:15', locked: true },
+  { label: 'Bugun', iso: todayIso(), time: '10:00', locked: false },
 ];
 
 const DAYS = ['Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma'];
@@ -67,15 +88,43 @@ const SAMPLE_TIMETABLE = [
   { slot: 7, time: '12:55–13:35', subject: 'Tabiiy fanlar', teacher: 'Hakimova Lola', room: '203' },
 ];
 
+function mapPrimaryRole(roles: string[]): RoleKey {
+  if (roles.includes('super_admin') || roles.includes('deputy')) return 'super_admin';
+  if (roles.includes('teacher')) return 'teacher';
+  if (roles.includes('parent')) return 'parent';
+  if (roles.includes('student')) return 'student';
+  return 'super_admin';
+}
+
 export function MaktabPortal() {
+  const [sessionUser, setSessionUser] = useState<StoredUser | null>(null);
+  const [isLive, setIsLive] = useState(false);
+
   const [role, setRole] = useState<RoleKey>('super_admin');
   const [locale, setLocale] = useState<Locale>('uz-Latn');
   const [theme, setTheme] = useState<ThemeMode>('system');
   const [tab, setTab] = useState<TabKey>('dashboard');
 
+  // Dashboard live KPIs
+  const [dashStats, setDashStats] = useState({
+    studentCount: 684,
+    classCount: 29,
+    teacherCount: 64,
+    attendancePercent: 96.6,
+    averageGrade: 4.35,
+    qualityPercent: 85.4,
+    otmPercent: 72.8,
+  });
+
+  // Classes & Subjects (for live Journal & Homework)
+  const [liveClassId, setLiveClassId] = useState<string>('');
+  const [liveSubjectId, setLiveSubjectId] = useState<string>('');
+  const [liveLessonId, setLiveLessonId] = useState<string>('');
+
   // Interactive Gradebook state
   const [rows, setRows] = useState(INITIAL_STUDENTS);
-  const [savedMsg, setSavedMsg] = useState(false);
+  const [savedMsg, setSavedMsg] = useState('');
+  const [gridErr, setGridErr] = useState('');
 
   // Interactive Attendance state
   const [attMap, setAttMap] = useState<Record<string, 'PRESENT' | 'LATE' | 'ABSENT'>>({
@@ -88,8 +137,9 @@ export function MaktabPortal() {
     s7: 'LATE',
     s8: 'ABSENT',
   });
+  const [attSaved, setAttSaved] = useState('');
 
-  // Interactive Homework state
+  // Homework state
   const [homeworks, setHomeworks] = useState([
     { id: 'h1', title: "Kasrlarni qo'shish, 124–128-mashqlar", subject: 'Matematika', cls: '5-A', due: '30.12.2026', done: 11, total: 14, tier: 'Barcha' },
     { id: 'h2', title: '"Bahor" mavzusida insho', subject: 'Ona tili', cls: '5-A', due: '31.12.2026', done: 6, total: 14, tier: 'Barcha' },
@@ -98,16 +148,190 @@ export function MaktabPortal() {
   const [newHwTitle, setNewHwTitle] = useState('');
   const [newHwTier, setNewHwTier] = useState('Barcha');
 
-  // Interactive RBAC matrix state
-  const [rbacMatrix, setRbacMatrix] = useState<Record<string, [boolean, boolean, boolean, boolean]>>({
-    'Sinf jurnali': [true, true, true, false],
-    Davomat: [true, true, true, false],
-    'Uyga vazifa': [true, true, true, true],
-    'Izohlar va ball': [true, true, true, false],
-    'Dars jadvali': [true, false, false, false],
-    Moliya: [false, false, false, false],
-    'Oshxona va Ombor': [false, false, false, false],
+  // Notes & Gifts state
+  const [notes, setNotes] = useState([
+    { id: 'n1', pts: '+5', text: 'Darsda faol qatnashdi', student: 'Karimova Sevara · 5-A', positive: true },
+    { id: 'n2', pts: '+3', text: "Do'stiga yordam berdi", student: 'Karimova Sevara · 5-A', positive: true },
+    { id: 'n3', pts: '+5', text: "Vazifani a'lo bajardi", student: 'Karimov Amir · 1-A', positive: true },
+    { id: 'n4', pts: '-1', text: 'Darsda telefon ishlatdi', student: 'Hasanov Bobur · 5-A', positive: false },
+  ]);
+  const [gifts, setGifts] = useState([
+    { id: 'g1', name: 'Maktab ruchkasi', cost: 10, stock: 40 },
+    { id: 'g2', name: 'Bloknot', cost: 15, stock: 25 },
+    { id: 'g3', name: 'Kinoga chipta', cost: 40, stock: 8 },
+    { id: 'g4', name: 'Bir kunlik sayohat', cost: 90, stock: 5 },
+  ]);
+  const [giftMsg, setGiftMsg] = useState('');
+
+  // Kids Mode state
+  const [kidsData, setKidsData] = useState({
+    fullName: 'Karimov Amir',
+    className: '1-A',
+    totalStars: 13,
+    nextBadgeStarsRemaining: 2,
+    badges: ['Kitobxon', "Yaxshi do'st", 'Rassom', '10 ta yulduz'],
+    certificates: [
+      { id: 'c1', title: 'Eng faol kitobxon', subtitle: 'Noyabr 2026' },
+      { id: 'c2', title: "Matematika bellashuvi (2-o'rin)", subtitle: 'Oktabr 2026' },
+    ],
+    positiveNotes: [
+      { id: 'pn1', title: "Vazifani a'lo bajardi", points: 5 },
+      { id: 'pn2', title: "Chiroyli o'qidi", points: 3 },
+    ],
   });
+
+  // Timetable state
+  const [timetableSlots, setTimetableSlots] = useState<
+    Array<{ dayOfWeek: number; slotNumber: number; startTime: string; endTime: string; subject: string; teacher: string; room: string }>
+  >([]);
+
+  // Hydrate auth session on mount
+  useEffect(() => {
+    const token = getStoredToken();
+    const user = getStoredUser();
+    if (!token || !user) return;
+    setSessionUser(user);
+    setRole(mapPrimaryRole(user.roles));
+    if (user.locale && user.locale in DICTIONARIES) {
+      setLocale(user.locale as Locale);
+    }
+    setIsLive(true);
+  }, []);
+
+  // Load live data when connected to API
+  useEffect(() => {
+    if (!isLive) return;
+    let cancelled = false;
+
+    const loadAll = async () => {
+      try {
+        const dash = await api.academic.dashboard();
+        if (!cancelled) setDashStats(dash);
+
+        const [classes, subjects, hwList, notesList, giftList, tt] = await Promise.all([
+          api.academic.classes(),
+          api.academic.subjects(),
+          api.journal.homework(),
+          api.journal.notes(),
+          api.journal.gifts(),
+          api.academic.timetable(),
+        ]);
+
+        if (cancelled) return;
+
+        const targetClass = classes.find((c) => c.name === '5-A') ?? classes[0];
+        const targetSubj = subjects.find((s) => s.nameUzLatn === 'Matematika') ?? subjects[0];
+        if (targetClass) setLiveClassId(targetClass.id);
+        if (targetSubj) setLiveSubjectId(targetSubj.id);
+
+        if (hwList.length > 0) {
+          setHomeworks(
+            hwList.map((h) => ({
+              id: h.id,
+              title: h.title,
+              subject: h.subject.nameUzLatn,
+              cls: h.schoolClass.name,
+              due: new Date(h.dueDate).toLocaleDateString('uz-UZ'),
+              done: h.submissions.filter((s) => s.status !== 'PENDING').length,
+              total: Math.max(1, h.submissions.length),
+              tier: h.targetTier || 'Barcha',
+            })),
+          );
+        }
+
+        if (notesList.length > 0) {
+          setNotes(
+            notesList.map((n) => ({
+              id: n.id,
+              pts: n.points >= 0 ? `+${n.points}` : String(n.points),
+              text: n.title,
+              student: `${n.student.user.lastName} ${n.student.user.firstName} · ${n.student.schoolClass?.name ?? ''}`,
+              positive: n.isPositive,
+            })),
+          );
+        }
+
+        if (giftList.length > 0) {
+          setGifts(giftList.map((g) => ({ id: g.id, name: g.name, cost: g.pointsCost, stock: g.stock })));
+        }
+
+        if (tt.length > 0) {
+          setTimetableSlots(
+            tt.map((s) => ({
+              dayOfWeek: s.dayOfWeek,
+              slotNumber: s.slotNumber,
+              startTime: s.startTime,
+              endTime: s.endTime,
+              subject: s.subject.nameUzLatn,
+              teacher: `${s.teacher.lastName} ${s.teacher.firstName}`,
+              room: s.room?.name ?? '',
+            })),
+          );
+        }
+
+        // Daily lessons for attendance
+        try {
+          const lessons = await api.journal.lessons(todayIso());
+          if (!cancelled && lessons[0]) {
+            setLiveLessonId(lessons[0].lessonInstanceId);
+          }
+        } catch {
+          // ignore if none scheduled for weekend
+        }
+
+        // Live gradebook grid
+        if (targetClass && targetSubj) {
+          const grid = await api.journal.grid(targetClass.id, targetSubj.id);
+          if (!cancelled && grid.students.length > 0) {
+            setRows(
+              grid.students.map((st) => {
+                const stGrades = grid.grades.filter((g) => g.studentId === st.id);
+                const latestVal = stGrades.length ? String(stGrades[stGrades.length - 1].value) : '';
+                return {
+                  id: st.id,
+                  name: `${st.user.lastName} ${st.user.firstName}`,
+                  cells: ['5', '4', '5', '4', latestVal],
+                };
+              }),
+            );
+          }
+        }
+
+        // Live Kids Mode screen (positive-only notes)
+        try {
+          const kids = await api.journal.kidsScreen();
+          if (!cancelled) {
+            setKidsData({
+              fullName: kids.student.fullName,
+              className: kids.student.className,
+              totalStars: kids.totalStars,
+              nextBadgeStarsRemaining: kids.nextBadgeStarsRemaining,
+              badges: kids.badgesUnlocked,
+              certificates: kids.certificates.map((c) => ({
+                id: c.id,
+                title: c.title,
+                subtitle: c.subtitle ?? '',
+              })),
+              positiveNotes: kids.positiveNotes.map((n) => ({
+                id: n.id,
+                title: n.title,
+                points: n.points,
+              })),
+            });
+          }
+        } catch {
+          // ignore if no 0-4 student exists
+        }
+      } catch {
+        // Gracefully remain usable with fallback values
+      }
+    };
+
+    void loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [isLive]);
 
   const t = DICTIONARIES[locale];
 
@@ -123,6 +347,16 @@ export function MaktabPortal() {
     } catch {
       // ignore storage errors
     }
+    if (isLive) {
+      void api.auth.updatePreferences({ theme: next }).catch(() => {});
+    }
+  };
+
+  const applyLocale = (next: Locale) => {
+    setLocale(next);
+    if (isLive) {
+      void api.auth.updatePreferences({ locale: next }).catch(() => {});
+    }
   };
 
   const allNumericGrades = useMemo(() => {
@@ -133,15 +367,39 @@ export function MaktabPortal() {
 
   const metrics = useMemo(() => calculateUzbekSchoolMetrics(allNumericGrades), [allNumericGrades]);
 
-  const updateCell = (rowIdx: number, colIdx: number, val: string) => {
-    if (JOURNAL_DATES[colIdx].locked && role !== 'super_admin') return;
+  const updateCell = async (rowIdx: number, colIdx: number, val: string) => {
+    const col = JOURNAL_DATES[colIdx];
+    if (col.locked && role !== 'super_admin') {
+      setGridErr("O'tgan kun jurnali 00:00 da qulflangan");
+      setTimeout(() => setGridErr(''), 2000);
+      return;
+    }
+
+    setGridErr('');
+    const targetRow = rows[rowIdx];
     setRows((prev) =>
       prev.map((r, ri) =>
         ri === rowIdx ? { ...r, cells: r.cells.map((c, ci) => (ci === colIdx ? val : c)) } : r,
       ),
     );
-    setSavedMsg(true);
-    setTimeout(() => setSavedMsg(false), 1400);
+
+    if (isLive && liveSubjectId && ['2', '3', '4', '5', ''].includes(val)) {
+      try {
+        await api.journal.upsertGrade({
+          studentId: targetRow.id,
+          subjectId: liveSubjectId,
+          date: col.iso,
+          value: val === '' ? null : Number(val),
+        });
+        setSavedMsg(`${t.journal.saved} (API)`);
+      } catch (e) {
+        setGridErr(e instanceof Error ? e.message : 'Saqlashda xato');
+        return;
+      }
+    } else {
+      setSavedMsg(t.journal.saved);
+    }
+    setTimeout(() => setSavedMsg(''), 1500);
   };
 
   const handleCellKeyDown = (
@@ -152,19 +410,26 @@ export function MaktabPortal() {
     const key = e.key.toUpperCase();
     if (['5', '4', '3', '2', 'N', 'S', 'K'].includes(key)) {
       e.preventDefault();
-      updateCell(rowIdx, colIdx, key);
+      void updateCell(rowIdx, colIdx, key);
     } else if (e.key === 'Backspace' || e.key === 'Delete') {
       e.preventDefault();
-      updateCell(rowIdx, colIdx, '');
+      void updateCell(rowIdx, colIdx, '');
     } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault();
       const nextR =
         e.key === 'ArrowUp' ? Math.max(0, rowIdx - 1) : e.key === 'ArrowDown' ? Math.min(rows.length - 1, rowIdx + 1) : rowIdx;
       const nextC =
         e.key === 'ArrowLeft' ? Math.max(0, colIdx - 1) : e.key === 'ArrowRight' ? Math.min(JOURNAL_DATES.length - 1, colIdx + 1) : colIdx;
-      const el = document.getElementById(`cell-${nextR}-${nextC}`);
-      el?.focus();
+      document.getElementById(`cell-${nextR}-${nextC}`)?.focus();
     }
+  };
+
+  const handleSignOut = () => {
+    clearSession();
+    setSessionUser(null);
+    setIsLive(false);
+    setRole('super_admin');
+    setTab('dashboard');
   };
 
   const navItems: Array<{ key: TabKey; label: string; icon: React.ReactNode; roles: RoleKey[] }> = [
@@ -175,19 +440,24 @@ export function MaktabPortal() {
     { key: 'timetable', label: t.nav.timetable, icon: <Calendar size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
     { key: 'notes', label: t.nav.notes, icon: <Sparkles size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
     { key: 'kidsMode', label: t.nav.kidsMode, icon: <Star size={18} />, roles: ['parent', 'student'] },
+    { key: 'reports', label: t.nav.reports, icon: <FileBarChart2 size={18} />, roles: ['super_admin', 'teacher', 'parent'] },
     { key: 'dataEntry', label: t.nav.dataEntry, icon: <Database size={18} />, roles: ['super_admin'] },
+    { key: 'credentials', label: t.nav.credentials, icon: <KeyRound size={18} />, roles: ['super_admin', 'teacher'] },
     { key: 'roles', label: t.nav.roles, icon: <Shield size={18} />, roles: ['super_admin'] },
+    { key: 'audit', label: t.nav.audit, icon: <History size={18} />, roles: ['super_admin'] },
     { key: 'settings', label: t.nav.settings, icon: <Settings size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
   ];
 
   const visibleNav = navItems.filter((item) => item.roles.includes(role));
 
-  const userDisplayName: Record<RoleKey, string> = {
-    super_admin: 'Anvar Karimov',
-    teacher: 'Dilnoza Alieva',
-    parent: 'Nodira Karimova',
-    student: 'Sevara Karimova (5-A)',
-  };
+  const userDisplayName = sessionUser
+    ? `${sessionUser.firstName} ${sessionUser.lastName}`
+    : {
+        super_admin: 'Anvar Karimov',
+        teacher: 'Dilnoza Alieva',
+        parent: 'Nodira Karimova',
+        student: 'Sevara Karimova (5-A)',
+      }[role];
 
   return (
     <div className="app-shell" data-role={role}>
@@ -215,11 +485,22 @@ export function MaktabPortal() {
           </button>
         ))}
 
-        <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+        <div style={{ marginTop: 'auto', paddingTop: 12, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 4 }}>
           <Link href="/tg" className="nav-btn" style={{ textDecoration: 'none' }}>
             <Send size={18} />
             <span>{t.nav.tgMiniApp}</span>
           </Link>
+          {isLive ? (
+            <button type="button" className="nav-btn" onClick={handleSignOut}>
+              <LogOut size={18} />
+              <span>{t.auth.signOut}</span>
+            </button>
+          ) : (
+            <Link href="/login" className="nav-btn" style={{ textDecoration: 'none' }}>
+              <LogIn size={18} />
+              <span>{t.auth.signIn}</span>
+            </Link>
+          )}
         </div>
       </aside>
 
@@ -227,36 +508,42 @@ export function MaktabPortal() {
       <main className="main-area">
         <header className="role-banner">
           <div>
-            <div className="role-banner-sub">
-              {t.roleNames[role]} · {t.common.demoBanner}
+            <div className="role-banner-sub" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span>{t.roleNames[role]} · {sessionUser?.school?.name || t.common.demoBanner}</span>
+              <span className="status-pill">
+                <span className={`status-dot ${isLive ? '' : 'offline'}`} />
+                {isLive ? t.auth.liveApi : t.auth.offlineDemo}
+              </span>
             </div>
             <h1>
-              {t.greeting}, {userDisplayName[role]}
+              {t.greeting}, {userDisplayName}
             </h1>
           </div>
 
           <div className="toolbar-controls">
-            <select
-              aria-label="Rolni tanlash"
-              className="chip-select"
-              value={role}
-              onChange={(e) => {
-                const nextRole = e.target.value as RoleKey;
-                setRole(nextRole);
-                setTab('dashboard');
-              }}
-            >
-              <option value="super_admin">{t.roleNames.super_admin}</option>
-              <option value="teacher">{t.roleNames.teacher}</option>
-              <option value="parent">{t.roleNames.parent}</option>
-              <option value="student">{t.roleNames.student}</option>
-            </select>
+            {!isLive && (
+              <select
+                aria-label="Rolni tanlash"
+                className="chip-select"
+                value={role}
+                onChange={(e) => {
+                  const nextRole = e.target.value as RoleKey;
+                  setRole(nextRole);
+                  setTab('dashboard');
+                }}
+              >
+                <option value="super_admin">{t.roleNames.super_admin}</option>
+                <option value="teacher">{t.roleNames.teacher}</option>
+                <option value="parent">{t.roleNames.parent}</option>
+                <option value="student">{t.roleNames.student}</option>
+              </select>
+            )}
 
             <select
               aria-label="Tilni tanlash"
               className="chip-select"
               value={locale}
-              onChange={(e) => setLocale(e.target.value as Locale)}
+              onChange={(e) => applyLocale(e.target.value as Locale)}
             >
               <option value="uz-Latn">O&apos;zbekcha</option>
               <option value="uz-Cyrl">Ўзбекча</option>
@@ -280,27 +567,27 @@ export function MaktabPortal() {
           <>
             <section className="kpi-grid">
               <div className="card">
-                <div className="kpi-value">684</div>
+                <div className="kpi-value">{isLive ? dashStats.studentCount : 684}</div>
                 <div className="kpi-label">{t.kpi.students}</div>
               </div>
               <div className="card">
-                <div className="kpi-value">29</div>
+                <div className="kpi-value">{isLive ? dashStats.classCount : 29}</div>
                 <div className="kpi-label">{t.kpi.classes}</div>
               </div>
               <div className="card">
-                <div className="kpi-value">96.6%</div>
+                <div className="kpi-value">{isLive ? dashStats.attendancePercent : 96.6}%</div>
                 <div className="kpi-label">{t.kpi.attendance30}</div>
               </div>
               <div className="card">
-                <div className="kpi-value">{metrics.average}</div>
+                <div className="kpi-value">{isLive ? dashStats.averageGrade : metrics.average}</div>
                 <div className="kpi-label">{t.kpi.avgGrade30}</div>
               </div>
               <div className="card">
-                <div className="kpi-value">{metrics.qualityPercent}%</div>
+                <div className="kpi-value">{isLive ? dashStats.qualityPercent : metrics.qualityPercent}%</div>
                 <div className="kpi-label">{t.kpi.quality}</div>
               </div>
               <div className="card">
-                <div className="kpi-value">{metrics.otmPercent}%</div>
+                <div className="kpi-value">{isLive ? dashStats.otmPercent : metrics.otmPercent}%</div>
                 <div className="kpi-label">{t.kpi.otm}</div>
               </div>
             </section>
@@ -309,14 +596,20 @@ export function MaktabPortal() {
               <div className="card">
                 <h2 style={{ fontSize: '1.05rem', marginBottom: 12 }}>{t.common.todayLessons}</h2>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {SAMPLE_TIMETABLE.slice(0, 5).map((item) => (
-                    <div key={item.slot} className="lesson-pill">
+                  {(timetableSlots.length > 0 ? timetableSlots.slice(0, 5).map((s) => ({
+                    slot: s.slotNumber,
+                    time: `${s.startTime}–${s.endTime}`,
+                    subject: s.subject,
+                    teacher: s.teacher,
+                    room: s.room,
+                  })) : SAMPLE_TIMETABLE.slice(0, 5)).map((item) => (
+                    <div key={`${item.slot}-${item.subject}`} className="lesson-pill">
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}>
                         <span>{item.slot}. {item.subject}</span>
                         <span className="badge badge-blue">{item.time}</span>
                       </div>
                       <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                        {item.teacher} · {item.room}-xona
+                        {item.teacher} {item.room ? `· ${item.room}-xona` : ''}
                       </span>
                     </div>
                   ))}
@@ -325,22 +618,24 @@ export function MaktabPortal() {
 
               <div className="card">
                 <h2 style={{ fontSize: '1.05rem', marginBottom: 12 }}>
-                  {role === 'parent' ? 'Farzandlar holati' : 'Sinflar kesimida o\'rtacha baho'}
+                  {role === 'parent' ? 'Farzandlar holati' : "Sinflar kesimida o'rtacha baho"}
                 </h2>
                 {role === 'parent' ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    <div className="lesson-pill">
-                      <div style={{ fontWeight: 700 }}>Karimova Sevara (5-A)</div>
-                      <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        O&apos;rtacha: 4.58 · Davomat: 94.4% · 24 {t.common.points}
+                    {(sessionUser?.children?.length
+                      ? sessionUser.children
+                      : [
+                          { id: 'c1', firstName: 'Sevara', lastName: 'Karimova', className: '5-A', gradeLevel: 5, totalStars: 0, lifetimePoints: 24 },
+                          { id: 'c2', firstName: 'Amir', lastName: 'Karimov', className: '1-A', gradeLevel: 1, totalStars: 13, lifetimePoints: 13 },
+                        ]
+                    ).map((child) => (
+                      <div key={child.id} className="lesson-pill">
+                        <div style={{ fontWeight: 700 }}>{child.lastName} {child.firstName} ({child.className})</div>
+                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                          {child.gradeLevel <= 4 ? `${child.totalStars} ${t.common.stars}` : `${child.lifetimePoints} ${t.common.points}`}
+                        </div>
                       </div>
-                    </div>
-                    <div className="lesson-pill">
-                      <div style={{ fontWeight: 700 }}>Karimov Amir (1-A)</div>
-                      <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                        O&apos;rtacha: 4.15 · Davomat: 97.6% · 13 {t.common.stars}
-                      </div>
-                    </div>
+                    ))}
                     <div className="badge badge-green" style={{ alignSelf: 'flex-start' }}>
                       {t.common.noDebt}
                     </div>
@@ -379,7 +674,8 @@ export function MaktabPortal() {
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginTop: 4 }}>{t.journal.hint}</p>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                {savedMsg && <span className="badge badge-green">{t.journal.saved}</span>}
+                {savedMsg && <span className="badge badge-green">{savedMsg}</span>}
+                {gridErr && <span className="badge badge-red">{gridErr}</span>}
                 <span className="badge badge-blue">
                   {t.kpi.otm}: {metrics.otmPercent}%
                 </span>
@@ -434,7 +730,7 @@ export function MaktabPortal() {
                                 onClick={() => {
                                   const cycle = ['', '5', '4', '3', '2', 'N', 'S', 'K'];
                                   const next = cycle[(cycle.indexOf(val) + 1) % cycle.length];
-                                  updateCell(rIdx, cIdx, next);
+                                  void updateCell(rIdx, cIdx, next);
                                 }}
                                 title={JOURNAL_DATES[cIdx].locked && role !== 'super_admin' ? t.journal.locked : 'Bosish yoki klaviatura (5/4/3/2/N/S/K)'}
                               >
@@ -457,9 +753,39 @@ export function MaktabPortal() {
         {/* ATTENDANCE TAB */}
         {tab === 'attendance' && (
           <section className="card">
-            <h2 style={{ fontSize: '1.15rem', marginBottom: 14 }}>
-              {t.nav.attendance} · 5-A · Matematika (10:00–10:40)
-            </h2>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+              <h2 style={{ fontSize: '1.15rem' }}>
+                {t.nav.attendance} · 5-A · Matematika
+              </h2>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {attSaved && <span className="badge badge-green">{attSaved}</span>}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={async () => {
+                    if (isLive && liveLessonId) {
+                      try {
+                        await api.journal.markAttendance({
+                          lessonInstanceId: liveLessonId,
+                          records: rows.map((st) => ({
+                            studentId: st.id,
+                            status: attMap[st.id] ?? 'PRESENT',
+                          })),
+                        });
+                        setAttSaved('Davomat saqlandi (API)');
+                      } catch (e) {
+                        setAttSaved(e instanceof Error ? e.message : 'Xato');
+                      }
+                    } else {
+                      setAttSaved('Davomat saqlandi (Demo)');
+                    }
+                    setTimeout(() => setAttSaved(''), 2000);
+                  }}
+                >
+                  Saqlash
+                </button>
+              </div>
+            </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {rows.map((st) => {
                 const status = attMap[st.id] ?? 'PRESENT';
@@ -523,27 +849,15 @@ export function MaktabPortal() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <input
                     type="text"
+                    className="text-input"
                     placeholder="Vazifa mavzusi..."
                     value={newHwTitle}
                     onChange={(e) => setNewHwTitle(e.target.value)}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      border: '1px solid var(--border)',
-                      background: 'var(--surface-muted)',
-                      color: 'var(--text)',
-                    }}
                   />
                   <select
+                    className="select-input"
                     value={newHwTier}
                     onChange={(e) => setNewHwTier(e.target.value)}
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: 10,
-                      border: '1px solid var(--border)',
-                      background: 'var(--surface-muted)',
-                      color: 'var(--text)',
-                    }}
                   >
                     <option value="Barcha">Butun sinf (5-A)</option>
                     <option value="Yuqori (4.5+)">O&apos;zlashtirish: Yuqori (4.5+)</option>
@@ -553,8 +867,23 @@ export function MaktabPortal() {
                   <button
                     type="button"
                     className="btn-primary"
-                    onClick={() => {
+                    onClick={async () => {
                       if (!newHwTitle.trim()) return;
+                      if (isLive && liveClassId && liveSubjectId) {
+                        try {
+                          await api.journal.createHomework({
+                            classId: liveClassId,
+                            subjectId: liveSubjectId,
+                            title: newHwTitle.trim(),
+                            dueDate: new Date(Date.now() + 3 * 86400000).toISOString(),
+                            targetMode: newHwTier === 'Barcha' ? 'CLASS' : 'TIER',
+                            targetTier: newHwTier === 'Barcha' ? undefined : newHwTier,
+                            telegramReminder: true,
+                          });
+                        } catch {
+                          // fallback below
+                        }
+                      }
                       setHomeworks((prev) => [
                         {
                           id: `h-${Date.now()}`,
@@ -584,38 +913,46 @@ export function MaktabPortal() {
           <section className="card">
             <h2 style={{ fontSize: '1.15rem', marginBottom: 14 }}>{t.nav.timetable} · 5-A</h2>
             <div className="timetable-grid">
-              {DAYS.map((day) => (
-                <div key={day} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <h3 style={{ fontSize: '0.95rem', paddingBottom: 4, borderBottom: '1px solid var(--border)' }}>{day}</h3>
-                  {SAMPLE_TIMETABLE.map((slot) => (
-                    <div key={`${day}-${slot.slot}`} className={`lesson-pill ${slot.isLunch ? 'lunch' : ''}`}>
-                      <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>
-                        {slot.isLunch ? t.common.lunch : `${slot.slot}. ${slot.subject}`}
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                        {slot.time} {slot.room ? `· ${slot.room}` : ''}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ))}
+              {DAYS.map((day, idx) => {
+                const dayNum = idx + 1;
+                const liveForDay = timetableSlots.filter((s) => s.dayOfWeek === dayNum);
+                return (
+                  <div key={day} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <h3 style={{ fontSize: '0.95rem', paddingBottom: 4, borderBottom: '1px solid var(--border)' }}>{day}</h3>
+                    {liveForDay.length > 0
+                      ? liveForDay.map((slot) => (
+                          <div key={`${day}-${slot.slotNumber}`} className="lesson-pill">
+                            <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>{slot.slotNumber}. {slot.subject}</div>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              {slot.startTime}–{slot.endTime} {slot.room ? `· ${slot.room}` : ''}
+                            </div>
+                          </div>
+                        ))
+                      : SAMPLE_TIMETABLE.map((slot) => (
+                          <div key={`${day}-${slot.slot}`} className={`lesson-pill ${slot.isLunch ? 'lunch' : ''}`}>
+                            <div style={{ fontWeight: 600, fontSize: '0.88rem' }}>
+                              {slot.isLunch ? t.common.lunch : `${slot.slot}. ${slot.subject}`}
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              {slot.time} {slot.room ? `· ${slot.room}` : ''}
+                            </div>
+                          </div>
+                        ))}
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
 
-        {/* BEHAVIOR NOTES & GAMIFICATION TAB */}
+        {/* BEHAVIOR NOTES & GIFT SHOP TAB */}
         {tab === 'notes' && (
           <section className="two-col">
             <div className="card">
               <h2 style={{ fontSize: '1.1rem', marginBottom: 12 }}>{t.nav.notes}</h2>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {[
-                  { pts: '+5', text: 'Darsda faol qatnashdi', student: 'Karimova Sevara · 5-A', positive: true },
-                  { pts: '+3', text: "Do'stiga yordam berdi", student: 'Karimova Sevara · 5-A', positive: true },
-                  { pts: '+5', text: "Vazifani a'lo bajardi", student: 'Karimov Amir · 1-A', positive: true },
-                  { pts: '-1', text: 'Darsda telefon ishlatdi', student: 'Hasanov Bobur · 5-A', positive: false },
-                ].map((n, idx) => (
-                  <div key={idx} className="lesson-pill" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                {notes.map((n) => (
+                  <div key={n.id} className="lesson-pill" style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div>
                       <strong>{n.text}</strong>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{n.student}</div>
@@ -628,19 +965,40 @@ export function MaktabPortal() {
 
             <div className="card">
               <h2 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Sovg&apos;alar do&apos;koni</h2>
+              {giftMsg && <div className="alert-box alert-info" style={{ marginBottom: 10 }}>{giftMsg}</div>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {[
-                  { name: 'Maktab ruchkasi', cost: 10, stock: 40 },
-                  { name: 'Bloknot', cost: 15, stock: 25 },
-                  { name: 'Kinoga chipta', cost: 40, stock: 8 },
-                  { name: 'Bir kunlik sayohat', cost: 90, stock: 5 },
-                ].map((g) => (
-                  <div key={g.name} className="lesson-pill" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                {gifts.map((g) => (
+                  <div key={g.id} className="lesson-pill" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <div>
                       <strong>{g.name}</strong>
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Qoldi: {g.stock}</div>
                     </div>
-                    <span className="badge badge-orange">{g.cost} {t.common.points}</span>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <span className="badge badge-orange">{g.cost} {t.common.points}</span>
+                      {(role === 'student' || role === 'super_admin') && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                          onClick={async () => {
+                            if (isLive) {
+                              try {
+                                await api.journal.redeemGift(g.id, sessionUser?.studentProfile?.id);
+                                setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, stock: Math.max(0, x.stock - 1) } : x)));
+                                setGiftMsg(`"${g.name}" uchun so'rov yuborildi!`);
+                              } catch (e) {
+                                setGiftMsg(e instanceof Error ? e.message : 'Xato');
+                              }
+                            } else {
+                              setGifts((prev) => prev.map((x) => (x.id === g.id ? { ...x, stock: Math.max(0, x.stock - 1) } : x)));
+                              setGiftMsg(`Demo: "${g.name}" tanlandi (reyting o'zgarmaydi).`);
+                            }
+                          }}
+                        >
+                          Olish
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -653,13 +1011,15 @@ export function MaktabPortal() {
           <section style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div className="kids-hero">
               <div>
-                <div style={{ fontSize: '0.85rem', opacity: 0.9 }}>1-A · Faqat rag&apos;bat va yulduzlar</div>
-                <h2 style={{ fontSize: '1.5rem' }}>Zo&apos;r, Karimov Amir!</h2>
-                <p style={{ marginTop: 4 }}>5 ta yulduz = yangi nishon · Yana 2 ta yulduz qoldi</p>
+                <div style={{ fontSize: '0.85rem', opacity: 0.9 }}>{kidsData.className} · Faqat rag&apos;bat va yulduzlar</div>
+                <h2 style={{ fontSize: '1.5rem' }}>Zo&apos;r, {kidsData.fullName}!</h2>
+                <p style={{ marginTop: 4 }}>
+                  5 ta yulduz = yangi nishon · Yana {kidsData.nextBadgeStarsRemaining} ta yulduz qoldi (Jami: {kidsData.totalStars})
+                </p>
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <Star key={i} size={30} fill={i <= 3 ? '#ffffff' : 'transparent'} color="#ffffff" />
+                  <Star key={i} size={30} fill={i <= (kidsData.totalStars % 5) ? '#ffffff' : 'transparent'} color="#ffffff" />
                 ))}
               </div>
             </div>
@@ -670,15 +1030,27 @@ export function MaktabPortal() {
                   <Award size={18} /> Sertifikatlarim
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div className="lesson-pill"><strong>Eng faol kitobxon</strong><span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Noyabr 2026 · PDF</span></div>
-                  <div className="lesson-pill"><strong>Matematika bellashuvi (2-o&apos;rin)</strong><span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Oktabr 2026 · PDF</span></div>
+                  {kidsData.certificates.map((cert) => (
+                    <div key={cert.id} className="lesson-pill">
+                      <strong>{cert.title}</strong>
+                      <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>{cert.subtitle} · PDF</span>
+                    </div>
+                  ))}
                 </div>
               </div>
               <div className="card">
-                <h3 style={{ marginBottom: 10 }}>Yutuqlarim (Nishonlar)</h3>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {['Kitobxon', "Yaxshi do'st", 'Rassom', '10 ta yulduz', 'Bir oy kechikmadi'].map((b) => (
+                <h3 style={{ marginBottom: 10 }}>Yutuqlarim va maqtovlar</h3>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                  {kidsData.badges.map((b) => (
                     <span key={b} className="badge badge-orange">{b}</span>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {kidsData.positiveNotes.map((pn) => (
+                    <div key={pn.id} className="lesson-pill" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <span>{pn.title}</span>
+                      <span className="badge badge-green">+{pn.points}</span>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -686,73 +1058,20 @@ export function MaktabPortal() {
           </section>
         )}
 
-        {/* MASTER DATA ENTRY TAB */}
-        {tab === 'dataEntry' && (
-          <section className="card">
-            <h2 style={{ fontSize: '1.15rem', marginBottom: 6 }}>{t.nav.dataEntry}</h2>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBottom: 14 }}>
-              Yuqoridan pastga to&apos;ldiring (bittalab, jadvalda yoki Excel import orqali):
-            </p>
-            <div className="kpi-grid">
-              {[
-                { name: 'Filiallar', count: 2 },
-                { name: 'Binolar', count: 2 },
-                { name: 'Xonalar', count: 58 },
-                { name: 'Fanlar', count: 18 },
-                { name: "O'qituvchi va xodimlar", count: 64 },
-                { name: 'Sinflar', count: 29 },
-                { name: "O'quvchilar", count: 684 },
-                { name: 'Ota-onalar', count: 1120 },
-              ].map((item) => (
-                <div key={item.name} className="lesson-pill">
-                  <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>{item.count}</div>
-                  <div style={{ fontSize: '0.86rem', color: 'var(--text-muted)' }}>{item.name}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        {/* REPORTS & O'TM TAB */}
+        {tab === 'reports' && <ReportsTab isLive={isLive} />}
 
-        {/* RBAC ROLES & PERMISSIONS TAB */}
-        {tab === 'roles' && (
-          <section className="card">
-            <h2 style={{ fontSize: '1.15rem', marginBottom: 12 }}>{t.nav.roles} (Ustoz roli namunasi)</h2>
-            <div className="table-wrapper" tabIndex={0} role="region" aria-label="RBAC matrix">
-              <table className="grade-table">
-                <thead>
-                  <tr>
-                    <th>Modul</th>
-                    <th>Ko&apos;rish</th>
-                    <th>Qo&apos;shish</th>
-                    <th>Tahrirlash</th>
-                    <th>O&apos;chirish</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {Object.entries(rbacMatrix).map(([mod, perms]) => (
-                    <tr key={mod}>
-                      <th>{mod}</th>
-                      {perms.map((allowed, idx) => (
-                        <td key={idx}>
-                          <input
-                            type="checkbox"
-                            checked={allowed}
-                            onChange={() =>
-                              setRbacMatrix((prev) => ({
-                                ...prev,
-                                [mod]: prev[mod].map((v, i) => (i === idx ? !v : v)) as [boolean, boolean, boolean, boolean],
-                              }))
-                            }
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        )}
+        {/* DATA ENTRY & CSV IMPORT TAB */}
+        {tab === 'dataEntry' && <DataEntryTab isLive={isLive} />}
+
+        {/* CREDENTIALS BULK GENERATOR TAB */}
+        {tab === 'credentials' && <CredentialsTab isLive={isLive} />}
+
+        {/* RBAC ROLES TAB */}
+        {tab === 'roles' && <RolesTab isLive={isLive} />}
+
+        {/* AUDIT LOG TAB */}
+        {tab === 'audit' && <AuditLogTab isLive={isLive} />}
 
         {/* SETTINGS TAB */}
         {tab === 'settings' && (
@@ -774,7 +1093,7 @@ export function MaktabPortal() {
                     key={code}
                     type="button"
                     className={`btn-secondary ${locale === code ? 'active' : ''}`}
-                    onClick={() => setLocale(code)}
+                    onClick={() => applyLocale(code)}
                   >
                     {label}
                   </button>

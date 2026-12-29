@@ -6,6 +6,9 @@ import { AcademicController } from './modules/academic/academic.controller';
 import { JournalController } from './modules/journal/journal.controller';
 import { TelegramController } from './modules/telegram/telegram.controller';
 import { TelegramService } from './modules/telegram/telegram.service';
+import { UsersController } from './modules/users/users.controller';
+import { UsersService } from './modules/users/users.service';
+import { RolesController } from './modules/roles/roles.controller';
 
 @Module({
   imports: [AuthModule],
@@ -14,7 +17,9 @@ import { TelegramService } from './modules/telegram/telegram.service';
     AcademicController,
     JournalController,
     TelegramController,
+    UsersController,
+    RolesController,
   ],
-  providers: [PrismaService, TelegramService],
+  providers: [PrismaService, TelegramService, UsersService],
 })
 export class AppModule {}

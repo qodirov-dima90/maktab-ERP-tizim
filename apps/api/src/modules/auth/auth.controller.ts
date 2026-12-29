@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { AuthUser, CurrentUser, JwtAuthGuard } from '../../common/auth.guard';
 
@@ -16,6 +16,15 @@ export class AuthController {
     return this.authService.requestPasswordResetOtp(body.phone);
   }
 
+  @Post('forgot-password/verify')
+  verifyOtp(@Body() body: { phone: string; code: string; newPassword: string }) {
+    return this.authService.verifyPasswordResetOtp(
+      body.phone,
+      body.code,
+      body.newPassword,
+    );
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('change-password')
   changePassword(
@@ -23,6 +32,15 @@ export class AuthController {
     @Body() body: { newPassword: string },
   ) {
     return this.authService.changePassword(user.sub, body.newPassword);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('preferences')
+  updatePreferences(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { locale?: string; theme?: string; fontSize?: string; nameFormat?: string },
+  ) {
+    return this.authService.updatePreferences(user.sub, body);
   }
 
   @UseGuards(JwtAuthGuard)

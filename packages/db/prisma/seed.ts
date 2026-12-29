@@ -3,8 +3,97 @@ import * as bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+const SYSTEM_MODULES = [
+  'analytics',
+  'users',
+  'credentials',
+  'roles',
+  'data_entry',
+  'timetable',
+  'tasks',
+  'attendance',
+  'grades',
+  'notes',
+  'homework',
+  'rewards',
+  'exams',
+  'report_cards',
+  'communication',
+  'finance',
+  'admissions',
+  'hr',
+  'lms',
+  'library',
+  'turnstile',
+  'kitchen',
+  'warehouse',
+  'groups',
+  'audit',
+  'settings',
+] as const;
+
+const CRUD_ACTIONS = ['view', 'create', 'edit', 'delete'] as const;
+
+const ALL_PERMISSIONS = SYSTEM_MODULES.flatMap((mod) =>
+  CRUD_ACTIONS.map((action) => `${mod}:${action}`),
+);
+
+const expandModules = (mods: string[]) =>
+  mods.flatMap((m) => CRUD_ACTIONS.map((a) => `${m}:${a}`));
+
+const ROLE_PERMISSIONS_MAP: Record<string, string[]> = {
+  super_admin: ALL_PERMISSIONS,
+  deputy: expandModules([
+    'analytics',
+    'data_entry',
+    'timetable',
+    'attendance',
+    'grades',
+    'homework',
+    'users',
+    'credentials',
+    'groups',
+    'audit',
+    'report_cards',
+    'notes',
+    'exams',
+  ]),
+  teacher: [
+    ...expandModules(['attendance', 'grades', 'homework', 'notes', 'lms']),
+    'timetable:view',
+    'report_cards:view',
+    'analytics:view',
+    'groups:view',
+    'exams:view',
+    'rewards:view',
+  ],
+  parent: [
+    'attendance:view',
+    'grades:view',
+    'homework:view',
+    'notes:view',
+    'timetable:view',
+    'report_cards:view',
+    'finance:view',
+    'rewards:view',
+  ],
+  student: [
+    'homework:view',
+    'grades:view',
+    'timetable:view',
+    'notes:view',
+    'rewards:view',
+    'attendance:view',
+    'report_cards:view',
+  ],
+  finance_manager: [...expandModules(['finance']), 'analytics:view', 'users:view'],
+  hr_manager: [...expandModules(['hr', 'tasks']), 'users:view', 'analytics:view'],
+  chef: [...expandModules(['kitchen']), 'warehouse:view'],
+  warehouse_keeper: [...expandModules(['warehouse']), 'kitchen:view'],
+};
+
 async function main() {
-  console.log('Seeding MaktabOS demo school...');
+  console.log('Seeding MaktabOS demo school (idempotent)...');
 
   const passwordHash = await bcrypt.hash('Demo1234!', 10);
 
@@ -39,52 +128,7 @@ async function main() {
     },
   });
 
-  // 3. Branch, Building, Rooms
-  const branch = await prisma.branch.create({
-    data: {
-      schoolId: school.id,
-      name: 'Asosiy filial (Toshkent)',
-      address: 'Chilonzor tumani, Bunyodkor ko\'chasi 12',
-      phone: '+998712000001',
-    },
-  });
-
-  const building = await prisma.building.create({
-    data: {
-      schoolId: school.id,
-      branchId: branch.id,
-      name: 'A-bino',
-      floorCount: 3,
-    },
-  });
-
-  const room101 = await prisma.room.create({
-    data: { schoolId: school.id, buildingId: building.id, name: '101', floor: 1, capacity: 24 },
-  });
-  const room203 = await prisma.room.create({
-    data: { schoolId: school.id, buildingId: building.id, name: '203', floor: 2, capacity: 24 },
-  });
-
-  // 4. Academic Year & Quarters
-  const year = await prisma.academicYear.create({
-    data: {
-      schoolId: school.id,
-      name: '2026-2027',
-      startDate: new Date('2026-09-02'),
-      endDate: new Date('2027-05-25'),
-      isCurrent: true,
-      quarters: {
-        create: [
-          { number: 1, name: '1-chorak', startDate: new Date('2026-09-02'), endDate: new Date('2026-11-03') },
-          { number: 2, name: '2-chorak', startDate: new Date('2026-11-10'), endDate: new Date('2026-12-28') },
-          { number: 3, name: '3-chorak', startDate: new Date('2027-01-11'), endDate: new Date('2027-03-20') },
-          { number: 4, name: '4-chorak', startDate: new Date('2027-03-28'), endDate: new Date('2027-05-25') },
-        ],
-      },
-    },
-  });
-
-  // 5. System Roles
+  // 3. System Roles + RolePermissions (always upserted safely)
   const roleDefs = [
     { slug: 'super_admin', uzL: 'Rahbariyat', uzC: 'Раҳбарият', ru: 'Руководство', en: 'Management' },
     { slug: 'deputy', uzL: "O'rinbosar", uzC: 'Ўринбосар', ru: 'Завуч', en: 'Deputy' },
@@ -113,9 +157,18 @@ async function main() {
       },
     });
     roles[r.slug] = created.id;
+
+    const perms = ROLE_PERMISSIONS_MAP[r.slug] ?? [];
+    for (const permission of perms) {
+      await prisma.rolePermission.upsert({
+        where: { roleId_permission: { roleId: created.id, permission } },
+        update: {},
+        create: { roleId: created.id, permission },
+      });
+    }
   }
 
-  // 6. Demo Users (Director, Teacher, Parent, Students)
+  // 4. Core demo users (upserted safely)
   const director = await prisma.user.upsert({
     where: { login: 'director' },
     update: {},
@@ -128,8 +181,12 @@ async function main() {
       lastName: 'Karimov',
       phone: '+998901000001',
       email: 'director@novator.uz',
-      roles: { create: [{ roleId: roles.super_admin }] },
     },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: director.id, roleId: roles.super_admin } },
+    update: {},
+    create: { userId: director.id, roleId: roles.super_admin },
   });
 
   const teacher = await prisma.user.upsert({
@@ -143,8 +200,31 @@ async function main() {
       firstName: 'Dilnoza',
       lastName: 'Alieva',
       phone: '+998902220010',
-      roles: { create: [{ roleId: roles.teacher }] },
     },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: teacher.id, roleId: roles.teacher } },
+    update: {},
+    create: { userId: teacher.id, roleId: roles.teacher },
+  });
+
+  const teacher2 = await prisma.user.upsert({
+    where: { login: 'ustoz.jasur' },
+    update: {},
+    create: {
+      schoolId: school.id,
+      login: 'ustoz.jasur',
+      passwordHash,
+      mustChangePassword: false,
+      firstName: 'Jasur',
+      lastName: 'Rahimov',
+      phone: '+998902220011',
+    },
+  });
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: teacher2.id, roleId: roles.teacher } },
+    update: {},
+    create: { userId: teacher2.id, roleId: roles.teacher },
   });
 
   const parent = await prisma.user.upsert({
@@ -158,107 +238,215 @@ async function main() {
       firstName: 'Nodira',
       lastName: 'Karimova',
       phone: '+998901110001',
-      roles: { create: [{ roleId: roles.parent }] },
     },
   });
-
-  // 7. Subjects
-  const math = await prisma.subject.create({
-    data: { schoolId: school.id, nameUzLatn: 'Matematika', nameUzCyrl: 'Математика', nameRu: 'Математика', nameEn: 'Mathematics', isHardSubject: true, isSplittable: true },
-  });
-  const english = await prisma.subject.create({
-    data: { schoolId: school.id, nameUzLatn: 'Ingliz tili', nameUzCyrl: 'Инглиз тили', nameRu: 'Английский язык', nameEn: 'English', isSplittable: true },
-  });
-  const motherTongue = await prisma.subject.create({
-    data: { schoolId: school.id, nameUzLatn: 'Ona tili', nameUzCyrl: 'Она тили', nameRu: 'Родной язык', nameEn: 'Native Language' },
-  });
-  const informatics = await prisma.subject.create({
-    data: { schoolId: school.id, nameUzLatn: 'Informatika', nameUzCyrl: 'Информатика', nameRu: 'Информатика', nameEn: 'Computer Science' },
-  });
-
-  // 8. Classes (5-A and 1-A)
-  const class5A = await prisma.schoolClass.create({
-    data: {
-      schoolId: school.id,
-      branchId: branch.id,
-      academicYearId: year.id,
-      name: '5-A',
-      gradeLevel: 5,
-      capacity: 24,
-      homeroomTeacherId: teacher.id,
-    },
-  });
-
-  const class1A = await prisma.schoolClass.create({
-    data: {
-      schoolId: school.id,
-      branchId: branch.id,
-      academicYearId: year.id,
-      name: '1-A',
-      gradeLevel: 1,
-      capacity: 24,
-    },
-  });
-
-  // 9. Students (Sevara in 5-A, Amir in 1-A + classmates)
-  const studentSevaraUser = await prisma.user.upsert({
-    where: { login: 'oquvchi' },
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: parent.id, roleId: roles.parent } },
     update: {},
-    create: {
-      schoolId: school.id,
-      login: 'oquvchi',
-      passwordHash,
-      mustChangePassword: false,
-      firstName: 'Sevara',
-      lastName: 'Karimova',
-      middleName: 'Anvar qizi',
-      roles: { create: [{ roleId: roles.student }] },
-    },
+    create: { userId: parent.id, roleId: roles.parent },
   });
 
-  const sevaraProfile = await prisma.studentProfile.upsert({
-    where: { userId: studentSevaraUser.id },
-    update: {},
-    create: {
-      schoolId: school.id,
-      userId: studentSevaraUser.id,
-      studentCode: '26-0001',
-      classId: class5A.id,
-      status: StudentStatus.STUDYING,
-      spendablePoints: 24,
-      lifetimePoints: 34,
-    },
-  });
+  // Check if structural data already exists to prevent duplicates on re-seed
+  const existingBranches = await prisma.branch.count({ where: { schoolId: school.id } });
+  let branch = await prisma.branch.findFirst({ where: { schoolId: school.id } });
+  if (existingBranches === 0 || !branch) {
+    branch = await prisma.branch.create({
+      data: {
+        schoolId: school.id,
+        name: 'Asosiy filial (Toshkent)',
+        address: "Chilonzor tumani, Bunyodkor ko'chasi 12",
+        phone: '+998712000001',
+      },
+    });
+  }
 
-  const studentAmirUser = await prisma.user.upsert({
-    where: { login: 'karimov.amir' },
-    update: {},
-    create: {
-      schoolId: school.id,
-      login: 'karimov.amir',
-      passwordHash,
-      mustChangePassword: false,
-      firstName: 'Amir',
-      lastName: 'Karimov',
-      middleName: 'Farhod o\'g\'li',
-      roles: { create: [{ roleId: roles.student }] },
-    },
-  });
+  let building = await prisma.building.findFirst({ where: { schoolId: school.id, branchId: branch.id } });
+  if (!building) {
+    building = await prisma.building.create({
+      data: { schoolId: school.id, branchId: branch.id, name: 'A-bino', floorCount: 3 },
+    });
+  }
 
-  const amirProfile = await prisma.studentProfile.upsert({
-    where: { userId: studentAmirUser.id },
-    update: {},
-    create: {
-      schoolId: school.id,
-      userId: studentAmirUser.id,
-      studentCode: '26-0002',
-      classId: class1A.id,
-      status: StudentStatus.STUDYING,
-      totalStars: 13,
-      spendablePoints: 13,
-      lifetimePoints: 13,
-    },
-  });
+  let room101 = await prisma.room.findFirst({ where: { schoolId: school.id, buildingId: building.id, name: '101' } });
+  if (!room101) {
+    room101 = await prisma.room.create({
+      data: { schoolId: school.id, buildingId: building.id, name: '101', floor: 1, capacity: 24 },
+    });
+  }
+  let room203 = await prisma.room.findFirst({ where: { schoolId: school.id, buildingId: building.id, name: '203' } });
+  if (!room203) {
+    room203 = await prisma.room.create({
+      data: { schoolId: school.id, buildingId: building.id, name: '203', floor: 2, capacity: 24 },
+    });
+  }
+
+  let year = await prisma.academicYear.findFirst({ where: { schoolId: school.id, name: '2026-2027' } });
+  if (!year) {
+    year = await prisma.academicYear.create({
+      data: {
+        schoolId: school.id,
+        name: '2026-2027',
+        startDate: new Date('2026-09-02'),
+        endDate: new Date('2027-05-25'),
+        isCurrent: true,
+        quarters: {
+          create: [
+            { number: 1, name: '1-chorak', startDate: new Date('2026-09-02'), endDate: new Date('2026-11-03') },
+            { number: 2, name: '2-chorak', startDate: new Date('2026-11-10'), endDate: new Date('2026-12-28') },
+            { number: 3, name: '3-chorak', startDate: new Date('2027-01-11'), endDate: new Date('2027-03-20') },
+            { number: 4, name: '4-chorak', startDate: new Date('2027-03-28'), endDate: new Date('2027-05-25') },
+          ],
+        },
+      },
+    });
+  }
+
+  // Subjects
+  const subjectDefs = [
+    { nameUzLatn: 'Matematika', nameUzCyrl: 'Математика', nameRu: 'Математика', nameEn: 'Mathematics', isHardSubject: true, isSplittable: true },
+    { nameUzLatn: 'Ingliz tili', nameUzCyrl: 'Инглиз тили', nameRu: 'Английский язык', nameEn: 'English', isHardSubject: false, isSplittable: true },
+    { nameUzLatn: 'Ona tili', nameUzCyrl: 'Она тили', nameRu: 'Родной язык', nameEn: 'Native Language', isHardSubject: false, isSplittable: false },
+    { nameUzLatn: 'Informatika', nameUzCyrl: 'Информатика', nameRu: 'Информатика', nameEn: 'Computer Science', isHardSubject: true, isSplittable: false },
+    { nameUzLatn: 'Tarix', nameUzCyrl: 'Тарих', nameRu: 'История', nameEn: 'History', isHardSubject: false, isSplittable: false },
+  ];
+  const subjects: Record<string, { id: string }> = {};
+  for (const s of subjectDefs) {
+    let existing = await prisma.subject.findFirst({ where: { schoolId: school.id, nameUzLatn: s.nameUzLatn } });
+    if (!existing) {
+      existing = await prisma.subject.create({ data: { schoolId: school.id, ...s } });
+    }
+    subjects[s.nameUzLatn] = existing;
+  }
+
+  const math = subjects['Matematika'];
+  const english = subjects['Ingliz tili'];
+  const motherTongue = subjects['Ona tili'];
+  const informatics = subjects['Informatika'];
+
+  // Classes: 5-A and 1-A
+  let class5A = await prisma.schoolClass.findFirst({ where: { schoolId: school.id, name: '5-A' } });
+  if (!class5A) {
+    class5A = await prisma.schoolClass.create({
+      data: {
+        schoolId: school.id,
+        branchId: branch.id,
+        academicYearId: year.id,
+        name: '5-A',
+        gradeLevel: 5,
+        capacity: 24,
+        homeroomTeacherId: teacher.id,
+      },
+    });
+  }
+
+  let class1A = await prisma.schoolClass.findFirst({ where: { schoolId: school.id, name: '1-A' } });
+  if (!class1A) {
+    class1A = await prisma.schoolClass.create({
+      data: {
+        schoolId: school.id,
+        branchId: branch.id,
+        academicYearId: year.id,
+        name: '1-A',
+        gradeLevel: 1,
+        capacity: 24,
+      },
+    });
+  }
+
+  // Students: 8 in 5-A, 4 in 1-A
+  const students5ADefs = [
+    { login: 'abdullayev.sardor', code: '26-0001', first: 'Sardor', last: 'Abdullayev', middle: "Bahodir o'g'li", pts: 18, lastLogin: new Date() },
+    { login: 'ergasheva.madina', code: '26-0002', first: 'Madina', last: 'Ergasheva', middle: 'Doniyor qizi', pts: 26, lastLogin: null },
+    { login: 'hasanov.bobur', code: '26-0003', first: 'Bobur', last: 'Hasanov', middle: "Farhod o'g'li", pts: 9, lastLogin: null },
+    { login: 'ismoilova.zarina', code: '26-0004', first: 'Zarina', last: 'Ismoilova', middle: "G'ayrat qizi", pts: 21, lastLogin: null },
+    { login: 'oquvchi', code: '26-0005', first: 'Sevara', last: 'Karimova', middle: 'Anvar qizi', pts: 24, lastLogin: new Date() },
+    { login: 'mirzayev.otabek', code: '26-0006', first: 'Otabek', last: 'Mirzayev', middle: "Bahodir o'g'li", pts: 28, lastLogin: null },
+    { login: 'nazarova.nilufar', code: '26-0007', first: 'Nilufar', last: 'Nazarova', middle: 'Doniyor qizi', pts: 15, lastLogin: null },
+    { login: 'toshpolatov.jahongir', code: '26-0008', first: 'Jahongir', last: "Toshpo'latov", middle: "Bahodir o'g'li", pts: 12, lastLogin: null },
+  ];
+
+  const students1ADefs = [
+    { login: 'karimov.amir', code: '26-0101', first: 'Amir', last: 'Karimov', middle: "Farhod o'g'li", stars: 13, lastLogin: null },
+    { login: 'aminova.soliha', code: '26-0102', first: 'Soliha', last: 'Aminova', middle: 'Akmal qizi', stars: 11, lastLogin: null },
+    { login: 'botirov.imron', code: '26-0103', first: 'Imron', last: 'Botirov', middle: "Sanjar o'g'li", stars: 15, lastLogin: null },
+    { login: 'olimova.robiya', code: '26-0104', first: 'Robiya', last: 'Olimova', middle: 'Rustam qizi', stars: 18, lastLogin: null },
+  ];
+
+  const studentProfiles5A: Array<{ id: string; code: string }> = [];
+  for (const s of students5ADefs) {
+    const u = await prisma.user.upsert({
+      where: { login: s.login },
+      update: {},
+      create: {
+        schoolId: school.id,
+        login: s.login,
+        passwordHash,
+        mustChangePassword: s.lastLogin === null,
+        firstName: s.first,
+        lastName: s.last,
+        middleName: s.middle,
+        lastLoginAt: s.lastLogin,
+      },
+    });
+    await prisma.userRole.upsert({
+      where: { userId_roleId: { userId: u.id, roleId: roles.student } },
+      update: {},
+      create: { userId: u.id, roleId: roles.student },
+    });
+    const prof = await prisma.studentProfile.upsert({
+      where: { userId: u.id },
+      update: {},
+      create: {
+        schoolId: school.id,
+        userId: u.id,
+        studentCode: s.code,
+        classId: class5A.id,
+        status: StudentStatus.STUDYING,
+        spendablePoints: s.pts,
+        lifetimePoints: s.pts + 10,
+      },
+    });
+    studentProfiles5A.push({ id: prof.id, code: s.code });
+  }
+
+  let amirProfileId = '';
+  for (const s of students1ADefs) {
+    const u = await prisma.user.upsert({
+      where: { login: s.login },
+      update: {},
+      create: {
+        schoolId: school.id,
+        login: s.login,
+        passwordHash,
+        mustChangePassword: true,
+        firstName: s.first,
+        lastName: s.last,
+        middleName: s.middle,
+      },
+    });
+    await prisma.userRole.upsert({
+      where: { userId_roleId: { userId: u.id, roleId: roles.student } },
+      update: {},
+      create: { userId: u.id, roleId: roles.student },
+    });
+    const prof = await prisma.studentProfile.upsert({
+      where: { userId: u.id },
+      update: {},
+      create: {
+        schoolId: school.id,
+        userId: u.id,
+        studentCode: s.code,
+        classId: class1A.id,
+        status: StudentStatus.STUDYING,
+        totalStars: s.stars,
+        spendablePoints: s.stars,
+        lifetimePoints: s.stars,
+      },
+    });
+    if (s.login === 'karimov.amir') amirProfileId = prof.id;
+  }
+
+  const sevaraProfile = studentProfiles5A.find((p) => p.code === '26-0005')!;
 
   // Link parent Nodira to both Sevara (5-A) & Amir (1-A)
   await prisma.parentStudent.upsert({
@@ -267,109 +455,212 @@ async function main() {
     create: { parentId: parent.id, studentId: sevaraProfile.id, relationship: 'MOTHER' },
   });
   await prisma.parentStudent.upsert({
-    where: { parentId_studentId: { parentId: parent.id, studentId: amirProfile.id } },
+    where: { parentId_studentId: { parentId: parent.id, studentId: amirProfileId } },
     update: {},
-    create: { parentId: parent.id, studentId: amirProfile.id, relationship: 'MOTHER' },
+    create: { parentId: parent.id, studentId: amirProfileId, relationship: 'MOTHER' },
   });
 
-  // 10. Timetable & Sample Lesson + Attendance + Grades + Homework + Behavior Notes
-  const slot1 = await prisma.timetableSlot.create({
-    data: {
-      schoolId: school.id,
-      classId: class5A.id,
-      subjectId: math.id,
-      teacherId: teacher.id,
-      roomId: room203.id,
-      dayOfWeek: 1,
-      slotNumber: 1,
-      startTime: '08:30',
-      endTime: '09:10',
-    },
-  });
+  // Timetable, lesson instances, attendance, grades, homework, behavior notes, certificates, gifts, audit logs
+  const existingSlots = await prisma.timetableSlot.count({ where: { schoolId: school.id } });
+  if (existingSlots === 0) {
+    const slotDefs = [
+      { classId: class5A.id, subjectId: math.id, teacherId: teacher.id, roomId: room203.id, dayOfWeek: 1, slotNumber: 1, startTime: '08:30', endTime: '09:10' },
+      { classId: class5A.id, subjectId: english.id, teacherId: teacher2.id, roomId: room203.id, dayOfWeek: 1, slotNumber: 2, startTime: '09:15', endTime: '09:55' },
+      { classId: class5A.id, subjectId: motherTongue.id, teacherId: teacher.id, roomId: room203.id, dayOfWeek: 2, slotNumber: 1, startTime: '08:30', endTime: '09:10' },
+      { classId: class5A.id, subjectId: informatics.id, teacherId: teacher2.id, roomId: room101.id, dayOfWeek: 3, slotNumber: 2, startTime: '09:15', endTime: '09:55' },
+      { classId: class5A.id, subjectId: math.id, teacherId: teacher.id, roomId: room203.id, dayOfWeek: 4, slotNumber: 1, startTime: '08:30', endTime: '09:10' },
+      { classId: class5A.id, subjectId: math.id, teacherId: teacher.id, roomId: room203.id, dayOfWeek: 5, slotNumber: 2, startTime: '09:15', endTime: '09:55' },
+    ];
+    const slot1 = await prisma.timetableSlot.create({ data: { schoolId: school.id, ...slotDefs[0] } });
+    for (const s of slotDefs.slice(1)) {
+      await prisma.timetableSlot.create({ data: { schoolId: school.id, ...s } });
+    }
 
-  await prisma.timetableSlot.createMany({
-    data: [
-      { schoolId: school.id, classId: class5A.id, subjectId: english.id, teacherId: teacher.id, roomId: room203.id, dayOfWeek: 1, slotNumber: 2, startTime: '09:15', endTime: '09:55' },
-      { schoolId: school.id, classId: class5A.id, subjectId: motherTongue.id, teacherId: teacher.id, roomId: room203.id, dayOfWeek: 2, slotNumber: 1, startTime: '08:30', endTime: '09:10' },
-      { schoolId: school.id, classId: class5A.id, subjectId: informatics.id, teacherId: teacher.id, roomId: room101.id, dayOfWeek: 3, slotNumber: 2, startTime: '09:15', endTime: '09:55' },
-    ],
-  });
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+    const lesson = await prisma.lessonInstance.create({
+      data: {
+        schoolId: school.id,
+        timetableSlotId: slot1.id,
+        date: today,
+        topic: "Kasrlarni qo'shish va ayirish",
+      },
+    });
 
-  const lesson = await prisma.lessonInstance.create({
-    data: {
-      schoolId: school.id,
-      timetableSlotId: slot1.id,
-      date: today,
-      topic: "Kasrlarni qo'shish va ayirish",
-    },
-  });
+    const sampleGrades = [5, 5, 3, 5, 5, 4, 4, 4];
+    for (let i = 0; i < studentProfiles5A.length; i++) {
+      const sp = studentProfiles5A[i];
+      await prisma.attendance.create({
+        data: {
+          schoolId: school.id,
+          lessonInstanceId: lesson.id,
+          studentId: sp.id,
+          status:
+            i === 6
+              ? AttendanceStatus.LATE
+              : i === 7
+                ? AttendanceStatus.ABSENT
+                : AttendanceStatus.PRESENT,
+          markedById: teacher.id,
+        },
+      });
+      await prisma.grade.create({
+        data: {
+          schoolId: school.id,
+          lessonInstanceId: lesson.id,
+          studentId: sp.id,
+          subjectId: math.id,
+          workType: GradeWorkType.CLASSWORK,
+          value: sampleGrades[i] ?? 4,
+          date: today,
+          gradedById: teacher.id,
+        },
+      });
+      await prisma.grade.create({
+        data: {
+          schoolId: school.id,
+          studentId: sp.id,
+          subjectId: english.id,
+          workType: GradeWorkType.HOMEWORK,
+          value: i % 2 === 0 ? 5 : 4,
+          date: today,
+          gradedById: teacher2.id,
+        },
+      });
+    }
+  }
 
-  await prisma.attendance.create({
-    data: {
-      schoolId: school.id,
-      lessonInstanceId: lesson.id,
-      studentId: sevaraProfile.id,
-      status: AttendanceStatus.PRESENT,
-      markedById: teacher.id,
-    },
-  });
+  const existingHw = await prisma.homework.count({ where: { schoolId: school.id } });
+  if (existingHw === 0) {
+    const hw = await prisma.homework.create({
+      data: {
+        schoolId: school.id,
+        classId: class5A.id,
+        subjectId: math.id,
+        authorId: teacher.id,
+        title: "Kasrlarni qo'shish, 124–128-mashqlar",
+        description: 'Darslikdagi 124 dan 128 gacha misollarni daftarga yeching.',
+        dueDate: new Date(Date.now() + 2 * 86400000),
+        targetMode: 'CLASS',
+        telegramReminder: true,
+      },
+    });
+    await prisma.homeworkSubmission.create({
+      data: { homeworkId: hw.id, studentId: sevaraProfile.id, status: 'PENDING' },
+    });
+  }
 
-  await prisma.grade.createMany({
-    data: [
-      { schoolId: school.id, lessonInstanceId: lesson.id, studentId: sevaraProfile.id, subjectId: math.id, workType: GradeWorkType.CLASSWORK, value: 5, date: today, gradedById: teacher.id },
-      { schoolId: school.id, lessonInstanceId: lesson.id, studentId: sevaraProfile.id, subjectId: english.id, workType: GradeWorkType.HOMEWORK, value: 4, date: today, gradedById: teacher.id },
-    ],
-  });
+  const existingTemplates = await prisma.behaviorTemplate.count({ where: { schoolId: school.id } });
+  if (existingTemplates === 0) {
+    await prisma.behaviorTemplate.createMany({
+      data: [
+        {
+          schoolId: school.id,
+          titleUzLatn: 'Darsda faol qatnashdi',
+          titleUzCyrl: 'Дарсда фаол қатнашди',
+          titleRu: 'Активно участвовал на уроке',
+          titleEn: 'Actively participated in class',
+          points: 5,
+          isPositive: true,
+          contexts: ['IN_CLASS'],
+        },
+        {
+          schoolId: school.id,
+          titleUzLatn: "Do'stiga yordam berdi",
+          titleUzCyrl: 'Дўстига ёрдам берди',
+          titleRu: 'Помог другу',
+          titleEn: 'Helped a classmate',
+          points: 3,
+          isPositive: true,
+          contexts: ['IN_CLASS', 'SCHOOL_GROUNDS'],
+        },
+        {
+          schoolId: school.id,
+          titleUzLatn: "Vazifani a'lo bajardi",
+          titleUzCyrl: 'Вазифани аъло бажарди',
+          titleRu: 'Отлично выполнил задание',
+          titleEn: 'Completed homework excellently',
+          points: 5,
+          isPositive: true,
+          contexts: ['IN_CLASS'],
+        },
+        {
+          schoolId: school.id,
+          titleUzLatn: 'Darsda telefon ishlatdi',
+          titleUzCyrl: 'Дарсда телефон ишлатди',
+          titleRu: 'Использовал телефон на уроке',
+          titleEn: 'Used phone during lesson',
+          points: -2,
+          isPositive: false,
+          contexts: ['IN_CLASS'],
+        },
+        {
+          schoolId: school.id,
+          titleUzLatn: 'Uy vazifasini bajarmadi',
+          titleUzCyrl: 'Уй вазифасини бажармади',
+          titleRu: 'Не выполнил домашнее задание',
+          titleEn: 'Did not complete homework',
+          points: -1,
+          isPositive: false,
+          contexts: ['IN_CLASS'],
+        },
+      ],
+    });
+  }
 
-  const hw = await prisma.homework.create({
-    data: {
-      schoolId: school.id,
-      classId: class5A.id,
-      subjectId: math.id,
-      authorId: teacher.id,
-      title: "Kasrlarni qo'shish, 124–128-mashqlar",
-      description: 'Darslikdagi 124 dan 128 gacha misollarni daftarga yeching.',
-      dueDate: new Date(Date.now() + 2 * 86400000),
-      targetMode: 'CLASS',
-      telegramReminder: true,
-    },
-  });
+  const existingNotes = await prisma.behaviorNote.count({ where: { schoolId: school.id } });
+  if (existingNotes === 0) {
+    await prisma.behaviorNote.createMany({
+      data: [
+        { schoolId: school.id, studentId: sevaraProfile.id, authorId: teacher.id, title: 'Darsda faol qatnashdi', points: 5, isPositive: true, context: 'IN_CLASS' },
+        { schoolId: school.id, studentId: sevaraProfile.id, authorId: teacher.id, title: "Do'stiga yordam berdi", points: 3, isPositive: true, context: 'IN_CLASS' },
+        { schoolId: school.id, studentId: amirProfileId, authorId: teacher.id, title: "Vazifani a'lo bajardi", points: 5, isPositive: true, context: 'SCHOOL_GROUNDS' },
+        { schoolId: school.id, studentId: amirProfileId, authorId: teacher.id, title: "Chiroyli o'qidi", points: 3, isPositive: true, context: 'IN_CLASS' },
+        { schoolId: school.id, studentId: amirProfileId, authorId: teacher.id, title: 'Darsda shovqin qildi', points: -1, isPositive: false, context: 'IN_CLASS' },
+      ],
+    });
+  }
 
-  await prisma.homeworkSubmission.create({
-    data: {
-      homeworkId: hw.id,
-      studentId: sevaraProfile.id,
-      status: 'PENDING',
-    },
-  });
+  const existingCerts = await prisma.certificate.count({ where: { schoolId: school.id, studentId: amirProfileId } });
+  if (existingCerts === 0) {
+    await prisma.certificate.createMany({
+      data: [
+        { schoolId: school.id, studentId: amirProfileId, title: 'Eng faol kitobxon', subtitle: 'Noyabr 2026' },
+        { schoolId: school.id, studentId: amirProfileId, title: "Matematika bellashuvi (2-o'rin)", subtitle: 'Oktabr 2026' },
+      ],
+    });
+  }
 
-  await prisma.behaviorNote.createMany({
-    data: [
-      { schoolId: school.id, studentId: sevaraProfile.id, authorId: teacher.id, title: 'Darsda faol qatnashdi', points: 5, isPositive: true, context: 'IN_CLASS' },
-      { schoolId: school.id, studentId: sevaraProfile.id, authorId: teacher.id, title: "Do'stiga yordam berdi", points: 3, isPositive: true, context: 'IN_CLASS' },
-      { schoolId: school.id, studentId: amirProfile.id, authorId: teacher.id, title: "Vazifani a'lo bajardi", points: 5, isPositive: true, context: 'SCHOOL_GROUNDS' },
-    ],
-  });
+  const existingGifts = await prisma.gift.count({ where: { schoolId: school.id } });
+  if (existingGifts === 0) {
+    await prisma.gift.createMany({
+      data: [
+        { schoolId: school.id, name: 'Maktab ruchkasi', pointsCost: 10, stock: 40 },
+        { schoolId: school.id, name: 'Bloknot', pointsCost: 15, stock: 25 },
+        { schoolId: school.id, name: 'Kinoga chipta', pointsCost: 40, stock: 8 },
+        { schoolId: school.id, name: 'Bir kunlik sayohat', pointsCost: 90, stock: 5 },
+      ],
+    });
+  }
 
-  await prisma.gift.createMany({
-    data: [
-      { schoolId: school.id, name: 'Maktab ruchkasi', pointsCost: 10, stock: 40 },
-      { schoolId: school.id, name: 'Bloknot', pointsCost: 15, stock: 25 },
-      { schoolId: school.id, name: 'Kinoga chipta', pointsCost: 40, stock: 8 },
-      { schoolId: school.id, name: 'Bir kunlik sayohat', pointsCost: 90, stock: 5 },
-    ],
-  });
+  const existingAudit = await prisma.auditLog.count({ where: { schoolId: school.id } });
+  if (existingAudit === 0) {
+    await prisma.auditLog.createMany({
+      data: [
+        { schoolId: school.id, userId: director.id, action: 'SCHOOL_INITIALIZED', entity: 'School', entityId: school.id, newValue: { name: school.name } },
+        { schoolId: school.id, userId: teacher.id, action: 'LOGIN', entity: 'User', entityId: teacher.id },
+        { schoolId: school.id, userId: director.id, action: 'ROLES_CONFIGURED', entity: 'Role', newValue: { rolesCount: roleDefs.length } },
+      ],
+    });
+  }
 
-  console.log('Seed completed! Demo accounts (password: Demo1234!):');
+  console.log('Seed completed cleanly! Demo accounts (password: Demo1234!):');
   console.log('  - platform.admin (Platform Super-Admin)');
   console.log('  - director       (Rahbariyat)');
   console.log('  - ustoz          (Ustoz — Alieva Dilnoza)');
   console.log('  - otaona         (Ota-ona — Karimova Nodira)');
-  console.log('  - oquvchi        (O\'quvchi 5-A — Karimova Sevara)');
-  console.log(`  - School slug: ${school.slug}, Director ID: ${director.id}`);
+  console.log("  - oquvchi        (O'quvchi 5-A — Karimova Sevara)");
 }
 
 main()

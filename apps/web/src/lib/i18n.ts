@@ -18,7 +18,10 @@ export interface Dictionary {
     notes: string;
     kidsMode: string;
     dataEntry: string;
+    credentials: string;
     roles: string;
+    reports: string;
+    audit: string;
     settings: string;
     tgMiniApp: string;
   };
@@ -42,6 +45,27 @@ export interface Dictionary {
     locked: string;
     saved: string;
   };
+  auth: {
+    signIn: string;
+    signOut: string;
+    loginLabel: string;
+    passwordLabel: string;
+    showPassword: string;
+    hidePassword: string;
+    forgotPassword: string;
+    changePasswordTitle: string;
+    newPasswordLabel: string;
+    savePassword: string;
+    otpTitle: string;
+    otpPhoneHint: string;
+    otpCodeHint: string;
+    sendCode: string;
+    verifyAndReset: string;
+    demoQuickFill: string;
+    enterOfflineDemo: string;
+    liveApi: string;
+    offlineDemo: string;
+  };
   settings: {
     title: string;
     language: string;
@@ -58,6 +82,10 @@ export interface Dictionary {
     points: string;
     stars: string;
     noDebt: string;
+    exportCsv: string;
+    copy: string;
+    copied: string;
+    close: string;
   };
 }
 
@@ -80,7 +108,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       notes: 'Izohlar va ball',
       kidsMode: 'Bola ekrani (0–4)',
       dataEntry: "Ma'lumot kiritish",
+      credentials: 'Login va parol',
       roles: 'Rollar va huquqlar',
+      reports: 'Tabel va Hisobot',
+      audit: 'Amallar tarixi',
       settings: 'Sozlamalar',
       tgMiniApp: 'Telegram Mini App',
     },
@@ -104,6 +135,27 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       locked: 'Qulflangan (00:00)',
       saved: 'Saqlandi',
     },
+    auth: {
+      signIn: 'Kirish',
+      signOut: 'Chiqish',
+      loginLabel: 'Login',
+      passwordLabel: 'Parol',
+      showPassword: "Parolni ko'rsatish",
+      hidePassword: 'Parolni yashirish',
+      forgotPassword: 'Parolni unutdingizmi?',
+      changePasswordTitle: "Yangi parol o'rnating",
+      newPasswordLabel: 'Yangi parol (kamida 8 belgi)',
+      savePassword: 'Saqlash va davom etish',
+      otpTitle: 'SMS orqali parolni tiklash',
+      otpPhoneHint: 'Akkauntga biriktirilgan telefon raqamini kiriting.',
+      otpCodeHint: 'Telefoningizga yuborilgan 6 xonali kodni kiriting.',
+      sendCode: 'SMS kod yuborish',
+      verifyAndReset: 'Tasdiqlash va yangilash',
+      demoQuickFill: "Demo hisobni tez to'ldirish",
+      enterOfflineDemo: 'Oflayn Demo rejimda ochish',
+      liveApi: 'Live API',
+      offlineDemo: 'Offline Demo',
+    },
     settings: {
       title: 'Sozlamalar',
       language: 'Til',
@@ -114,12 +166,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       roleSwitcher: 'Rolni almashtirish (Demo)',
     },
     common: {
-      demoBanner: 'Demo rejim · Multi-tenant SaaS: novator.maktabos.uz',
+      demoBanner: 'Multi-tenant SaaS: novator.maktabos.uz',
       todayLessons: 'Bugungi darslar',
       lunch: 'Tushlik',
       points: 'ball',
       stars: 'yulduz',
       noDebt: "Qarzdorlik yo'q",
+      exportCsv: 'Excel (CSV) yuklab olish',
+      copy: 'Nusxa olish',
+      copied: 'Nusxalandi',
+      close: 'Yopish',
     },
   },
   'uz-Cyrl': {
@@ -140,7 +196,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       notes: 'Изоҳлар ва балл',
       kidsMode: 'Бола экрани (0–4)',
       dataEntry: 'Маълумот киритиш',
+      credentials: 'Логин ва парол',
       roles: 'Роллар ва ҳуқуқлар',
+      reports: 'Табел ва Ҳисобот',
+      audit: 'Амаллар тарихи',
       settings: 'Созламалар',
       tgMiniApp: 'Telegram Mini App',
     },
@@ -164,6 +223,27 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       locked: 'Қулфланган (00:00)',
       saved: 'Сақланди',
     },
+    auth: {
+      signIn: 'Кириш',
+      signOut: 'Чиқиш',
+      loginLabel: 'Логин',
+      passwordLabel: 'Парол',
+      showPassword: 'Паролни кўрсатиш',
+      hidePassword: 'Паролни яшириш',
+      forgotPassword: 'Паролни унутдингизми?',
+      changePasswordTitle: 'Янги парол ўрнатинг',
+      newPasswordLabel: 'Янги парол (камида 8 белги)',
+      savePassword: 'Сақлаш ва давом этиш',
+      otpTitle: 'SMS орқали паролни тиклаш',
+      otpPhoneHint: 'Аккаунтга бириктирилган телефон рақамини киритинг.',
+      otpCodeHint: 'Телефонингизга юборилган 6 хонали кодни киритинг.',
+      sendCode: 'SMS код юбориш',
+      verifyAndReset: 'Тасдиқлаш ва янгилаш',
+      demoQuickFill: 'Демо ҳисобни тез тўлдириш',
+      enterOfflineDemo: 'Офлайн Демо режимда очиш',
+      liveApi: 'Live API',
+      offlineDemo: 'Offline Demo',
+    },
     settings: {
       title: 'Созламалар',
       language: 'Тил',
@@ -174,12 +254,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       roleSwitcher: 'Ролни алмаштириш (Демо)',
     },
     common: {
-      demoBanner: 'Демо режим · Multi-tenant SaaS: novator.maktabos.uz',
+      demoBanner: 'Multi-tenant SaaS: novator.maktabos.uz',
       todayLessons: 'Бугунги дарслар',
       lunch: 'Тушлик',
       points: 'балл',
       stars: 'юлдуз',
       noDebt: 'Қарздорлик йўқ',
+      exportCsv: 'Excel (CSV) юклаб олиш',
+      copy: 'Нусха олиш',
+      copied: 'Нусхаланди',
+      close: 'Ёпиш',
     },
   },
   ru: {
@@ -200,7 +284,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       notes: 'Заметки и баллы',
       kidsMode: 'Экран ребёнка (0–4)',
       dataEntry: 'Ввод данных',
+      credentials: 'Логины и пароли',
       roles: 'Роли и права',
+      reports: 'Табель и отчёты',
+      audit: 'Журнал аудита',
       settings: 'Настройки',
       tgMiniApp: 'Telegram Mini App',
     },
@@ -224,6 +311,27 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       locked: 'Закрыто (00:00)',
       saved: 'Сохранено',
     },
+    auth: {
+      signIn: 'Войти',
+      signOut: 'Выйти',
+      loginLabel: 'Логин',
+      passwordLabel: 'Пароль',
+      showPassword: 'Показать пароль',
+      hidePassword: 'Скрыть пароль',
+      forgotPassword: 'Забыли пароль?',
+      changePasswordTitle: 'Установите новый пароль',
+      newPasswordLabel: 'Новый пароль (мин. 8 символов)',
+      savePassword: 'Сохранить и продолжить',
+      otpTitle: 'Восстановление по SMS',
+      otpPhoneHint: 'Введите номер телефона, привязанный к аккаунту.',
+      otpCodeHint: 'Введите 6-значный код из SMS.',
+      sendCode: 'Отправить код',
+      verifyAndReset: 'Подтвердить и обновить',
+      demoQuickFill: 'Быстрый выбор демо-аккаунта',
+      enterOfflineDemo: 'Открыть офлайн демо',
+      liveApi: 'Live API',
+      offlineDemo: 'Offline Demo',
+    },
     settings: {
       title: 'Настройки',
       language: 'Язык',
@@ -234,12 +342,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       roleSwitcher: 'Переключить роль (Демо)',
     },
     common: {
-      demoBanner: 'Демо режим · Multi-tenant SaaS: novator.maktabos.uz',
+      demoBanner: 'Multi-tenant SaaS: novator.maktabos.uz',
       todayLessons: 'Уроки сегодня',
       lunch: 'Обед',
       points: 'баллов',
       stars: 'звёзд',
       noDebt: 'Задолженности нет',
+      exportCsv: 'Скачать Excel (CSV)',
+      copy: 'Копировать',
+      copied: 'Скопировано',
+      close: 'Закрыть',
     },
   },
   en: {
@@ -260,7 +372,10 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       notes: 'Notes & Points',
       kidsMode: 'Kids Mode (0–4)',
       dataEntry: 'Data Entry',
+      credentials: 'Logins & Passwords',
       roles: 'Roles & Permissions',
+      reports: 'Report Cards',
+      audit: 'Audit Log',
       settings: 'Settings',
       tgMiniApp: 'Telegram Mini App',
     },
@@ -284,6 +399,27 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       locked: 'Locked (00:00)',
       saved: 'Saved',
     },
+    auth: {
+      signIn: 'Sign in',
+      signOut: 'Sign out',
+      loginLabel: 'Login',
+      passwordLabel: 'Password',
+      showPassword: 'Show password',
+      hidePassword: 'Hide password',
+      forgotPassword: 'Forgot password?',
+      changePasswordTitle: 'Set a new password',
+      newPasswordLabel: 'New password (min 8 chars)',
+      savePassword: 'Save & Continue',
+      otpTitle: 'Reset password via SMS',
+      otpPhoneHint: 'Enter the phone number linked to your account.',
+      otpCodeHint: 'Enter the 6-digit code sent to your phone.',
+      sendCode: 'Send SMS code',
+      verifyAndReset: 'Verify & Reset',
+      demoQuickFill: 'Quick-fill demo account',
+      enterOfflineDemo: 'Continue in Offline Demo',
+      liveApi: 'Live API',
+      offlineDemo: 'Offline Demo',
+    },
     settings: {
       title: 'Settings',
       language: 'Language',
@@ -294,12 +430,16 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       roleSwitcher: 'Switch Role (Demo)',
     },
     common: {
-      demoBanner: 'Demo Mode · Multi-tenant SaaS: novator.maktabos.uz',
+      demoBanner: 'Multi-tenant SaaS: novator.maktabos.uz',
       todayLessons: "Today's Lessons",
       lunch: 'Lunch',
       points: 'pts',
       stars: 'stars',
       noDebt: 'No balance due',
+      exportCsv: 'Download Excel (CSV)',
+      copy: 'Copy',
+      copied: 'Copied',
+      close: 'Close',
     },
   },
 };
