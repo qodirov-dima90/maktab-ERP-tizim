@@ -15,8 +15,17 @@ export interface Dictionary {
     attendance: string;
     homework: string;
     timetable: string;
+    autoTimetable: string;
     notes: string;
     kidsMode: string;
+    finance: string;
+    admissions: string;
+    hr: string;
+    lms: string;
+    turnstile: string;
+    kitchenWarehouse: string;
+    library: string;
+    tasks: string;
     dataEntry: string;
     credentials: string;
     roles: string;
@@ -105,8 +114,17 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       attendance: 'Davomat',
       homework: 'Uyga vazifa',
       timetable: 'Dars jadvali',
+      autoTimetable: 'Avto-jadval (OR-Tools)',
       notes: 'Izohlar va ball',
       kidsMode: 'Bola ekrani (0–4)',
+      finance: 'Moliya',
+      admissions: 'Qabul CRM',
+      hr: 'Kadrlar (HR)',
+      lms: 'LMS va Testlar',
+      turnstile: 'Turniket',
+      kitchenWarehouse: 'Oshxona va Ombor',
+      library: 'Kutubxona',
+      tasks: 'Xodim vazifalari',
       dataEntry: "Ma'lumot kiritish",
       credentials: 'Login va parol',
       roles: 'Rollar va huquqlar',
@@ -193,8 +211,17 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       attendance: 'Давомат',
       homework: 'Уйга вазифа',
       timetable: 'Дарс жадвали',
+      autoTimetable: 'Авто-жадвал (OR-Tools)',
       notes: 'Изоҳлар ва балл',
       kidsMode: 'Бола экрани (0–4)',
+      finance: 'Молия',
+      admissions: 'Қабул CRM',
+      hr: 'Кадрлар (HR)',
+      lms: 'LMS ва Тестлар',
+      turnstile: 'Турникет',
+      kitchenWarehouse: 'Ошхона ва Омбор',
+      library: 'Кутубхона',
+      tasks: 'Ходим вазифалари',
       dataEntry: 'Маълумот киритиш',
       credentials: 'Логин ва парол',
       roles: 'Роллар ва ҳуқуқлар',
@@ -281,8 +308,17 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       attendance: 'Посещаемость',
       homework: 'Домашние задания',
       timetable: 'Расписание',
+      autoTimetable: 'Авто-расписание (OR-Tools)',
       notes: 'Заметки и баллы',
       kidsMode: 'Экран ребёнка (0–4)',
+      finance: 'Финансы',
+      admissions: 'Приём CRM',
+      hr: 'Кадры (HR)',
+      lms: 'LMS и Тесты',
+      turnstile: 'Турникет',
+      kitchenWarehouse: 'Столовая и Склад',
+      library: 'Библиотека',
+      tasks: 'Задачи персонала',
       dataEntry: 'Ввод данных',
       credentials: 'Логины и пароли',
       roles: 'Роли и права',
@@ -369,8 +405,17 @@ export const DICTIONARIES: Record<Locale, Dictionary> = {
       attendance: 'Attendance',
       homework: 'Homework',
       timetable: 'Timetable',
+      autoTimetable: 'Auto-Timetable',
       notes: 'Notes & Points',
       kidsMode: 'Kids Mode (0–4)',
+      finance: 'Finance',
+      admissions: 'Admissions CRM',
+      hr: 'HR & Payroll',
+      lms: 'LMS & Quizzes',
+      turnstile: 'Turnstile',
+      kitchenWarehouse: 'Kitchen & Stock',
+      library: 'Library',
+      tasks: 'Staff Tasks',
       dataEntry: 'Data Entry',
       credentials: 'Logins & Passwords',
       roles: 'Roles & Permissions',

@@ -58,6 +58,9 @@ model School {
   admissions        AdmissionApplication[]
   books             LibraryBook[]
   warehouseItems    WarehouseItem[]
+  kitchenMenus      KitchenMenu[]
+  expenses          Expense[]
+  payrollSheets     PayrollSheet[]
   turnstileDevices  TurnstileDevice[]
   auditLogs         AuditLog[]
 }
@@ -378,6 +381,7 @@ model StudentProfile {
   invoices            Invoice[]
   bookLoans           LibraryLoan[]
   examResults         ExamResult[]
+  quizAttempts        LmsQuizAttempt[]
 
   @@unique([schoolId, studentCode])
   @@index([schoolId, classId])
@@ -625,7 +629,8 @@ model LmsMaterial {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
 
-  course LmsCourse @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course       LmsCourse        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  quizAttempts LmsQuizAttempt[]
 }
 
 // ============================================================================
@@ -920,4 +925,65 @@ model StaffTask {
   creator  User @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Cascade)
 
   @@index([schoolId, status])
+}
+
+// ============================================================================
+// 11. PHASE 2 & 3 EXTENSION MODELS (LMS QUIZZES, EXPENSES, PAYROLL, KITCHEN)
+// ============================================================================
+
+model LmsQuizAttempt {
+  id          String   @id @default(cuid())
+  schoolId    String
+  materialId  String
+  studentId   String
+  score       Float
+  maxScore    Float
+  answers     Json
+  submittedAt DateTime @default(now())
+
+  material LmsMaterial    @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  student  StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, materialId])
+}
+
+model Expense {
+  id       String   @id @default(cuid())
+  schoolId String
+  category String   // SALARY, UTILITIES, SUPPLIES, OTHER
+  title    String
+  amount   BigInt
+  spentAt  DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, spentAt])
+}
+
+model PayrollSheet {
+  id          String   @id @default(cuid())
+  schoolId    String
+  month       String   // "2026-12"
+  status      String   @default("DRAFT") // DRAFT, APPROVED, PAID
+  totalAmount BigInt
+  items       Json
+  createdAt   DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, month])
+}
+
+model KitchenMenu {
+  id          String   @id @default(cuid())
+  schoolId    String
+  date        DateTime
+  mealType    String   // BREAKFAST, LUNCH
+  dishName    String
+  portions    Int      @default(684)
+  ingredients Json     // Array<{ itemId: string; gramsPerPortion: number }>
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId, date])
 }

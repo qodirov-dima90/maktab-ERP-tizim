@@ -4,15 +4,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Award,
+  BookMarked,
   BookOpen,
+  Briefcase,
   Calendar,
   CheckSquare,
   ClipboardList,
   Database,
+  DoorOpen,
   FileBarChart2,
+  GraduationCap,
   History,
   Home,
   KeyRound,
+  ListTodo,
   Lock,
   LogIn,
   LogOut,
@@ -24,6 +29,10 @@ import {
   Sparkles,
   Star,
   Sun,
+  UserPlus,
+  Utensils,
+  Wallet,
+  Wand2,
 } from 'lucide-react';
 import { calculateUzbekSchoolMetrics, type Locale, type ThemeMode } from '@maktab/shared';
 import { DICTIONARIES } from '@/lib/i18n';
@@ -38,6 +47,14 @@ import { CredentialsTab } from './tabs/CredentialsTab';
 import { DataEntryTab } from './tabs/DataEntryTab';
 import { RolesTab } from './tabs/RolesTab';
 import { AuditLogTab, ReportsTab } from './tabs/ReportsAndAuditTab';
+import { FinanceTab } from './tabs/FinanceTab';
+import { AdmissionsTab } from './tabs/AdmissionsTab';
+import { HrTab } from './tabs/HrTab';
+import { AutoTimetableTab } from './tabs/AutoTimetableTab';
+import { LmsTab } from './tabs/LmsTab';
+import { TurnstileTab } from './tabs/TurnstileTab';
+import { KitchenWarehouseTab } from './tabs/KitchenWarehouseTab';
+import { LibraryTab, TasksTab } from './tabs/LibraryAndTasksTab';
 
 type RoleKey = 'super_admin' | 'teacher' | 'parent' | 'student';
 type TabKey =
@@ -46,8 +63,17 @@ type TabKey =
   | 'attendance'
   | 'homework'
   | 'timetable'
+  | 'autoTimetable'
   | 'notes'
   | 'kidsMode'
+  | 'finance'
+  | 'admissions'
+  | 'hr'
+  | 'lms'
+  | 'turnstile'
+  | 'kitchenWarehouse'
+  | 'library'
+  | 'tasks'
   | 'dataEntry'
   | 'credentials'
   | 'roles'
@@ -438,8 +464,17 @@ export function MaktabPortal() {
     { key: 'attendance', label: t.nav.attendance, icon: <CheckSquare size={18} />, roles: ['super_admin', 'teacher'] },
     { key: 'homework', label: t.nav.homework, icon: <ClipboardList size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
     { key: 'timetable', label: t.nav.timetable, icon: <Calendar size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
+    { key: 'autoTimetable', label: t.nav.autoTimetable, icon: <Wand2 size={18} />, roles: ['super_admin'] },
+    { key: 'lms', label: t.nav.lms, icon: <GraduationCap size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
     { key: 'notes', label: t.nav.notes, icon: <Sparkles size={18} />, roles: ['super_admin', 'teacher', 'parent', 'student'] },
     { key: 'kidsMode', label: t.nav.kidsMode, icon: <Star size={18} />, roles: ['parent', 'student'] },
+    { key: 'finance', label: t.nav.finance, icon: <Wallet size={18} />, roles: ['super_admin', 'parent'] },
+    { key: 'admissions', label: t.nav.admissions, icon: <UserPlus size={18} />, roles: ['super_admin'] },
+    { key: 'hr', label: t.nav.hr, icon: <Briefcase size={18} />, roles: ['super_admin', 'teacher'] },
+    { key: 'turnstile', label: t.nav.turnstile, icon: <DoorOpen size={18} />, roles: ['super_admin', 'teacher'] },
+    { key: 'kitchenWarehouse', label: t.nav.kitchenWarehouse, icon: <Utensils size={18} />, roles: ['super_admin'] },
+    { key: 'library', label: t.nav.library, icon: <BookMarked size={18} />, roles: ['super_admin', 'teacher', 'student'] },
+    { key: 'tasks', label: t.nav.tasks, icon: <ListTodo size={18} />, roles: ['super_admin'] },
     { key: 'reports', label: t.nav.reports, icon: <FileBarChart2 size={18} />, roles: ['super_admin', 'teacher', 'parent'] },
     { key: 'dataEntry', label: t.nav.dataEntry, icon: <Database size={18} />, roles: ['super_admin'] },
     { key: 'credentials', label: t.nav.credentials, icon: <KeyRound size={18} />, roles: ['super_admin', 'teacher'] },
@@ -1057,6 +1092,17 @@ export function MaktabPortal() {
             </div>
           </section>
         )}
+
+        {/* PHASE 2 & 3 TABS */}
+        {tab === 'autoTimetable' && <AutoTimetableTab isLive={isLive} />}
+        {tab === 'lms' && <LmsTab isLive={isLive} />}
+        {tab === 'finance' && <FinanceTab isLive={isLive} />}
+        {tab === 'admissions' && <AdmissionsTab isLive={isLive} />}
+        {tab === 'hr' && <HrTab isLive={isLive} />}
+        {tab === 'turnstile' && <TurnstileTab isLive={isLive} />}
+        {tab === 'kitchenWarehouse' && <KitchenWarehouseTab isLive={isLive} />}
+        {tab === 'library' && <LibraryTab isLive={isLive} />}
+        {tab === 'tasks' && <TasksTab isLive={isLive} />}
 
         {/* REPORTS & O'TM TAB */}
         {tab === 'reports' && <ReportsTab isLive={isLive} />}

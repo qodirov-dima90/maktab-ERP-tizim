@@ -9,6 +9,15 @@ import { TelegramService } from './modules/telegram/telegram.service';
 import { UsersController } from './modules/users/users.controller';
 import { UsersService } from './modules/users/users.service';
 import { RolesController } from './modules/roles/roles.controller';
+import { TimetableController } from './modules/timetable/timetable.controller';
+import { FinanceController } from './modules/finance/finance.controller';
+import { PaymentsWebhookController } from './modules/finance/payments-webhook.controller';
+import { AdmissionsController } from './modules/admissions/admissions.controller';
+import { HrController } from './modules/hr/hr.controller';
+import { LmsController } from './modules/lms/lms.controller';
+import { TurnstileController } from './modules/turnstile/turnstile.controller';
+import { KitchenWarehouseController } from './modules/operations/kitchen-warehouse.controller';
+import { LibraryTasksController } from './modules/operations/library-tasks.controller';
 
 @Module({
   imports: [AuthModule],
@@ -19,6 +28,15 @@ import { RolesController } from './modules/roles/roles.controller';
     TelegramController,
     UsersController,
     RolesController,
+    TimetableController,
+    FinanceController,
+    PaymentsWebhookController,
+    AdmissionsController,
+    HrController,
+    LmsController,
+    TurnstileController,
+    KitchenWarehouseController,
+    LibraryTasksController,
   ],
   providers: [PrismaService, TelegramService, UsersService],
 })

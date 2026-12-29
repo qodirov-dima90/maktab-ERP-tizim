@@ -655,6 +655,298 @@ async function main() {
     });
   }
 
+  // Phase 2: Finance (PaymentPlans, Discounts, Invoices, Payments, Expenses)
+  const existingPlans = await prisma.paymentPlan.count({ where: { schoolId: school.id } });
+  if (existingPlans === 0) {
+    await prisma.paymentPlan.createMany({
+      data: [
+        { schoolId: school.id, name: "Boshlang'ich (1–4 sinf)", monthlyAmount: BigInt(3500000) },
+        { schoolId: school.id, name: 'Yuqori (5–11 sinf)', monthlyAmount: BigInt(4200000) },
+      ],
+    });
+  }
+
+  const existingDiscounts = await prisma.discount.count({ where: { schoolId: school.id } });
+  if (existingDiscounts === 0) {
+    await prisma.discount.createMany({
+      data: [
+        { schoolId: school.id, name: "A'lochi (10%)", percent: 10 },
+        { schoolId: school.id, name: 'Ikki farzand (15%)', percent: 15 },
+      ],
+    });
+  }
+
+  const existingInvoices = await prisma.invoice.count({ where: { schoolId: school.id } });
+  if (existingInvoices === 0 && studentProfiles5A.length >= 4) {
+    const inv1 = await prisma.invoice.create({
+      data: {
+        schoolId: school.id,
+        studentId: studentProfiles5A[0].id,
+        month: '2026-12',
+        amount: BigInt(4200000),
+        paidAmount: BigInt(4200000),
+        status: 'PAID',
+        dueDate: new Date('2026-12-10'),
+      },
+    });
+    await prisma.payment.create({
+      data: { invoiceId: inv1.id, amount: BigInt(4200000), method: 'PAYME', externalRef: 'PAYME-DEMO-001' },
+    });
+
+    const inv2 = await prisma.invoice.create({
+      data: {
+        schoolId: school.id,
+        studentId: studentProfiles5A[1].id,
+        month: '2026-12',
+        amount: BigInt(4200000),
+        paidAmount: BigInt(4200000),
+        status: 'PAID',
+        dueDate: new Date('2026-12-10'),
+      },
+    });
+    await prisma.payment.create({
+      data: { invoiceId: inv2.id, amount: BigInt(4200000), method: 'CASH' },
+    });
+
+    const inv3 = await prisma.invoice.create({
+      data: {
+        schoolId: school.id,
+        studentId: studentProfiles5A[2].id,
+        month: '2026-12',
+        amount: BigInt(4200000),
+        paidAmount: BigInt(2000000),
+        status: 'PARTIAL',
+        dueDate: new Date('2026-12-15'),
+      },
+    });
+    await prisma.payment.create({
+      data: { invoiceId: inv3.id, amount: BigInt(2000000), method: 'CLICK', externalRef: 'CLICK-DEMO-002' },
+    });
+
+    await prisma.invoice.create({
+      data: {
+        schoolId: school.id,
+        studentId: studentProfiles5A[3].id,
+        month: '2026-12',
+        amount: BigInt(4200000),
+        paidAmount: BigInt(0),
+        status: 'OVERDUE',
+        dueDate: new Date('2026-12-05'),
+      },
+    });
+  }
+
+  const existingExpenses = await prisma.expense.count({ where: { schoolId: school.id } });
+  if (existingExpenses === 0) {
+    await prisma.expense.createMany({
+      data: [
+        { schoolId: school.id, category: 'UTILITIES', title: "Elektr va gaz to'lovi (Dekabr)", amount: BigInt(1850000) },
+        { schoolId: school.id, category: 'SUPPLIES', title: 'Oshxona mahsulotlari xaridi', amount: BigInt(3400000) },
+      ],
+    });
+  }
+
+  // Phase 2: Admissions CRM
+  const existingApps = await prisma.admissionApplication.count({ where: { schoolId: school.id } });
+  if (existingApps === 0) {
+    await prisma.admissionApplication.createMany({
+      data: [
+        { schoolId: school.id, appNumber: 'APP-2026-001', childName: 'Salimov Bekzod', targetGrade: 5, parentName: 'Salimov Olim', parentPhone: '+998901230001', stage: 'NEW', notes: "Saytdan kelgan ariza" },
+        { schoolId: school.id, appNumber: 'APP-2026-002', childName: 'Tursunova Malika', targetGrade: 1, parentName: 'Tursunova Aziza', parentPhone: '+998901230002', stage: 'INTERVIEW', notes: 'Chorshanba 14:00 suhbat' },
+        { schoolId: school.id, appNumber: 'APP-2026-003', childName: 'Qosimov Diyor', targetGrade: 5, parentName: 'Qosimov Rustam', parentPhone: '+998901230003', stage: 'ACCEPTED', notes: 'Shartnoma tayyor' },
+      ],
+    });
+  }
+
+  // Phase 2: HR Staff Profiles & Leave Request
+  const staffDefs = [
+    { userId: director.id, department: "Ma'muriyat", position: 'Direktor', workStartTime: '08:30', workEndTime: '18:00', baseSalary: BigInt(15000000) },
+    { userId: teacher.id, department: 'Aniq fanlar kafedrasi', position: "Matematika o'qituvchisi", workStartTime: '08:30', workEndTime: '17:00', baseSalary: BigInt(8500000) },
+    { userId: teacher2.id, department: 'Xorijiy tillar', position: "Ingliz tili o'qituvchisi", workStartTime: '09:00', workEndTime: '17:30', baseSalary: BigInt(8000000) },
+  ];
+  for (const sd of staffDefs) {
+    await prisma.staffProfile.upsert({
+      where: { userId: sd.userId },
+      update: {},
+      create: { schoolId: school.id, ...sd },
+    });
+  }
+
+  const existingLeaves = await prisma.leaveRequest.count({ where: { staff: { schoolId: school.id } } });
+  if (existingLeaves === 0) {
+    const tStaff = await prisma.staffProfile.findUnique({ where: { userId: teacher2.id } });
+    if (tStaff) {
+      await prisma.leaveRequest.create({
+        data: {
+          staffId: tStaff.id,
+          startDate: new Date('2027-01-12'),
+          endDate: new Date('2027-01-15'),
+          reason: 'Oilaviy sabab',
+          status: 'PENDING',
+        },
+      });
+    }
+  }
+
+  // Phase 3: LMS Course + Video + PDF + Auto-Graded Quiz
+  const existingCourses = await prisma.lmsCourse.count({ where: { schoolId: school.id } });
+  if (existingCourses === 0) {
+    const course = await prisma.lmsCourse.create({
+      data: {
+        schoolId: school.id,
+        classId: class5A.id,
+        subjectId: math.id,
+        title: 'Matematika · 5-A (2-chorak)',
+        description: "Kasrlar, o'nli kasrlar va tenglamalar bo'yicha video darslar va onlayn testlar.",
+      },
+    });
+    const quizQuestions = [
+      { id: 'q1', question: '3/4 + 1/4 nechiga teng?', options: ['1', '1/2', '4/8', '2'], correctIndex: 0 },
+      { id: 'q2', question: '12 * 5 = ?', options: ['50', '55', '60', '65'], correctIndex: 2 },
+      { id: 'q3', question: 'x + 7 = 15 tenglamadan x ni toping:', options: ['6', '7', '8', '9'], correctIndex: 2 },
+    ];
+    await prisma.lmsMaterial.createMany({
+      data: [
+        { courseId: course.id, title: "Kasrlarni qo'shish (Video dars)", type: 'VIDEO', fileUrl: 'https://www.youtube.com/embed/52ZlXsFJULI', sortOrder: 1 },
+        { courseId: course.id, title: 'Mavzu konspekti va mashqlar (PDF)', type: 'PDF', content: "Darslik 45–48-betlar: bir xil maxrajli kasrlarni qo'shish va ayirish qoidalari.", sortOrder: 2 },
+        { courseId: course.id, title: 'Onlayn nazorat testi (Kasrlar)', type: 'QUIZ', content: JSON.stringify(quizQuestions), sortOrder: 3 },
+      ],
+    });
+  }
+
+  // Phase 3: Turnstile Device, Cards, and Today's Logs (with NOT_IN_CLASS alert for toshpolatov.jahongir)
+  const existingDevices = await prisma.turnstileDevice.count({ where: { schoolId: school.id } });
+  if (existingDevices === 0) {
+    await prisma.turnstileDevice.create({
+      data: {
+        schoolId: school.id,
+        branchId: branch.id,
+        name: 'Asosiy kirish — Hikvision',
+        vendor: 'HIKVISION',
+        ipAddress: '192.168.1.50',
+        isOnline: true,
+        lastPingAt: new Date(),
+      },
+    });
+  }
+
+  const cardUsers = await prisma.user.findMany({
+    where: { schoolId: school.id, login: { in: ['abdullayev.sardor', 'ergasheva.madina', 'hasanov.bobur', 'ismoilova.zarina', 'oquvchi', 'toshpolatov.jahongir', 'ustoz', 'director'] } },
+    select: { id: true, login: true },
+  });
+  for (let i = 0; i < cardUsers.length; i++) {
+    const cu = cardUsers[i];
+    await prisma.turnstileCard.upsert({
+      where: { cardUid: `RFID-${String(1001 + i)}` },
+      update: {},
+      create: { schoolId: school.id, userId: cu.id, cardUid: `RFID-${String(1001 + i)}`, isActive: true },
+    });
+  }
+
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  const tomorrowUtc = new Date(todayUtc);
+  tomorrowUtc.setUTCDate(tomorrowUtc.getUTCDate() + 1);
+  const existingLogsToday = await prisma.turnstileLog.count({
+    where: { schoolId: school.id, tappedAt: { gte: todayUtc, lt: tomorrowUtc } },
+  });
+  if (existingLogsToday === 0) {
+    const tapAt = (h: number, m: number) => {
+      const d = new Date(todayUtc);
+      d.setUTCHours(h, m, 0, 0);
+      return d;
+    };
+    const tapUsers = cardUsers.filter((u) => u.login !== 'hasanov.bobur'); // keep bobur NOT_ENTERED
+    for (let i = 0; i < tapUsers.length; i++) {
+      const u = tapUsers[i];
+      await prisma.turnstileLog.create({
+        data: {
+          schoolId: school.id,
+          userId: u.id,
+          direction: 'IN',
+          tappedAt: u.login === 'toshpolatov.jahongir' ? tapAt(8, 8) : tapAt(8, 5 + i * 2),
+        },
+      });
+    }
+  }
+
+  // Phase 3: Warehouse & Kitchen (684 portions Osh -> Rice needs 75.2 kg vs 60 kg in stock = -15.2 kg shortage!)
+  const existingItems = await prisma.warehouseItem.count({ where: { schoolId: school.id } });
+  if (existingItems === 0) {
+    const guruch = await prisma.warehouseItem.create({ data: { schoolId: school.id, name: 'Guruch', unit: 'kg', balance: 60 } });
+    const sabzi = await prisma.warehouseItem.create({ data: { schoolId: school.id, name: 'Sabzi', unit: 'kg', balance: 90 } });
+    const gosht = await prisma.warehouseItem.create({ data: { schoolId: school.id, name: "Mol go'shti", unit: 'kg', balance: 40 } });
+    const piyoz = await prisma.warehouseItem.create({ data: { schoolId: school.id, name: 'Piyoz', unit: 'kg', balance: 45 } });
+    const yog = await prisma.warehouseItem.create({ data: { schoolId: school.id, name: "O'simlik yog'i", unit: 'l', balance: 32 } });
+    const sut = await prisma.warehouseItem.create({ data: { schoolId: school.id, name: 'Sut', unit: 'l', balance: 75 } });
+
+    await prisma.stockMovement.createMany({
+      data: [
+        { itemId: guruch.id, type: 'IN', quantity: 60, reason: "Boshlang'ich kirim", supplier: 'Dehqon bozori', priceUzs: BigInt(960000) },
+        { itemId: sabzi.id, type: 'IN', quantity: 90, reason: "Boshlang'ich kirim", supplier: 'Dehqon bozori', priceUzs: BigInt(450000) },
+        { itemId: gosht.id, type: 'IN', quantity: 40, reason: "Boshlang'ich kirim", supplier: 'Halol Agro', priceUzs: BigInt(3600000) },
+      ],
+    });
+
+    await prisma.kitchenMenu.createMany({
+      data: [
+        {
+          schoolId: school.id,
+          date: todayUtc,
+          mealType: 'BREAKFAST',
+          dishName: "Sutli bo'tqa",
+          portions: 684,
+          ingredients: [
+            { itemId: guruch.id, gramsPerPortion: 30 }, // 20.52 kg
+            { itemId: sut.id, gramsPerPortion: 100 }, // 68.4 l
+          ],
+        },
+        {
+          schoolId: school.id,
+          date: todayUtc,
+          mealType: 'LUNCH',
+          dishName: 'Osh',
+          portions: 684,
+          ingredients: [
+            { itemId: guruch.id, gramsPerPortion: 80 }, // 54.72 kg (Total rice = 75.24 kg vs 60 kg -> -15.2 kg!)
+            { itemId: sabzi.id, gramsPerPortion: 60 }, // 41.04 kg
+            { itemId: gosht.id, gramsPerPortion: 50 }, // 34.2 kg
+            { itemId: piyoz.id, gramsPerPortion: 20 }, // 13.68 kg
+            { itemId: yog.id, gramsPerPortion: 15 }, // 10.26 l
+          ],
+        },
+      ],
+    });
+  }
+
+  // Phase 3: Library & Staff Tasks
+  const existingBooks = await prisma.libraryBook.count({ where: { schoolId: school.id } });
+  if (existingBooks === 0) {
+    const b1 = await prisma.libraryBook.create({ data: { schoolId: school.id, title: "O'tkan kunlar", author: 'Abdulla Qodiriy', isbn: '978-9943-01-001', copies: 10 } });
+    await prisma.libraryBook.createMany({
+      data: [
+        { schoolId: school.id, title: "Shum bola", author: "G'afur G'ulom", isbn: '978-9943-01-002', copies: 8 },
+        { schoolId: school.id, title: 'Sariq devni minib', author: "Xudoyberdi To'xtaboyev", isbn: '978-9943-01-003', copies: 12 },
+        { schoolId: school.id, title: 'Matematika 5-sinf', author: 'M. Mirahmedov', isbn: '978-9943-01-004', copies: 30 },
+      ],
+    });
+    await prisma.libraryLoan.create({
+      data: { bookId: b1.id, studentId: sevaraProfile.id, dueAt: new Date(Date.now() + 10 * 86400000) },
+    });
+  }
+
+  const existingTasks = await prisma.staffTask.count({ where: { schoolId: school.id } });
+  if (existingTasks === 0) {
+    await prisma.staffTask.createMany({
+      data: [
+        { schoolId: school.id, title: '305-xona proyektorini tuzatish', assigneeId: teacher2.id, creatorId: director.id, dueDate: new Date(Date.now() - 86400000), status: 'OVERDUE' },
+        { schoolId: school.id, title: 'Oshxona menyusini tasdiqlash', assigneeId: teacher.id, creatorId: director.id, dueDate: new Date(Date.now() + 2 * 86400000), status: 'IN_PROGRESS' },
+        { schoolId: school.id, title: "Ta'til jadvalini yig'ish", assigneeId: teacher.id, creatorId: director.id, dueDate: new Date(Date.now() + 4 * 86400000), status: 'IN_PROGRESS' },
+        { schoolId: school.id, title: 'Kutubxona hisobotini topshirish', assigneeId: teacher2.id, creatorId: director.id, dueDate: new Date(Date.now() - 2 * 86400000), status: 'DONE' },
+      ],
+    });
+  }
+
   console.log('Seed completed cleanly! Demo accounts (password: Demo1234!):');
   console.log('  - platform.admin (Platform Super-Admin)');
   console.log('  - director       (Rahbariyat)');

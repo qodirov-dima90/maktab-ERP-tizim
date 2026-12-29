@@ -470,6 +470,249 @@ export const api = {
         body: JSON.stringify({ initData }),
       }),
   },
+
+  timetable: {
+    constraints: () =>
+      request<{
+        constraints: Array<{ id: string; targetType: string; targetId: string; dayOfWeek: number; slotNumber: number }>;
+        teachers: Array<{ id: string; firstName: string; lastName: string }>;
+        rooms: Array<{ id: string; name: string }>;
+        subjects: Array<{ id: string; nameUzLatn: string; isHardSubject: boolean }>;
+      }>('/timetable/constraints'),
+    toggleConstraint: (body: { targetType: 'TEACHER' | 'ROOM' | 'SUBJECT'; targetId: string; dayOfWeek: number; slotNumber: number }) =>
+      request<{ isBlocked: boolean }>('/timetable/constraints/toggle', { method: 'POST', body: JSON.stringify(body) }),
+    autoGenerate: (body: { days?: number; slotsPerDay?: number; lunchSlot?: number; minimizeTeacherGaps?: boolean; hardSubjectsMorning?: boolean }) =>
+      request<{
+        status: string;
+        engine: string;
+        variants: Array<{
+          variant_number: number;
+          teacher_gaps: number;
+          hard_subjects_late: number;
+          unmet_preferences: number;
+          slots: Array<{
+            assignment_id: string;
+            class_id: string;
+            class_name: string;
+            subject_id: string;
+            subject_name: string;
+            teacher_id: string;
+            teacher_name: string;
+            room_id: string | null;
+            room_name: string | null;
+            day_of_week: number;
+            slot_number: number;
+          }>;
+        }>;
+        conflicts: Array<{ title: string; detail: string; suggestions: string[] }>;
+      }>('/timetable/auto-generate', { method: 'POST', body: JSON.stringify(body) }),
+    publish: (slots: Array<Record<string, unknown>>) =>
+      request<{ published: number }>('/timetable/publish', { method: 'POST', body: JSON.stringify({ slots }) }),
+    substitutes: (params: { teacherId?: string; dayOfWeek: number; slotNumber: number }) => {
+      const qs = new URLSearchParams({ dayOfWeek: String(params.dayOfWeek), slotNumber: String(params.slotNumber) });
+      if (params.teacherId) qs.set('teacherId', params.teacherId);
+      return request<Array<{ id: string; firstName: string; lastName: string; phone: string | null }>>(`/timetable/substitutes?${qs.toString()}`);
+    },
+  },
+
+  finance: {
+    summary: () =>
+      request<{
+        totalBilled: number;
+        totalCollected: number;
+        totalDebt: number;
+        overdueDebt: number;
+        totalExpenses: number;
+        netResult: number;
+        debtorsCount: number;
+        byMethod: Record<string, number>;
+        debtByClass: Array<{ className: string; amount: number }>;
+        debtors: Array<{ invoiceId: string; studentName: string; className: string; month: string; remaining: number; status: string }>;
+      }>('/finance/summary'),
+    invoices: (status?: string) =>
+      request<Array<{
+        id: string;
+        studentId: string;
+        studentName: string;
+        className: string;
+        month: string;
+        amount: number;
+        paidAmount: number;
+        remaining: number;
+        status: string;
+        dueDate: string;
+      }>>(`/finance/invoices${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+    generateMonthly: (month: string, amount: number) =>
+      request<{ month: string; createdCount: number; skippedExisting: number }>('/finance/invoices/generate-monthly', {
+        method: 'POST',
+        body: JSON.stringify({ month, amount }),
+      }),
+    payInvoice: (invoiceId: string, amount: number, method: string) =>
+      request(`/finance/invoices/${encodeURIComponent(invoiceId)}/pay`, {
+        method: 'POST',
+        body: JSON.stringify({ amount, method }),
+      }),
+    plans: () => request<Array<{ id: string; name: string; monthlyAmount: number }>>('/finance/plans'),
+    expenses: () => request<Array<{ id: string; category: string; title: string; amount: number; spentAt: string }>>('/finance/expenses'),
+    createExpense: (body: { category: string; title: string; amount: number }) =>
+      request('/finance/expenses', { method: 'POST', body: JSON.stringify(body) }),
+  },
+
+  admissions: {
+    list: (stage?: string, search?: string) => {
+      const qs = new URLSearchParams();
+      if (stage && stage !== 'ALL') qs.set('stage', stage);
+      if (search) qs.set('search', search);
+      const q = qs.toString();
+      return request<{
+        stageCounts: Record<string, number>;
+        applications: Array<{
+          id: string;
+          appNumber: string;
+          childName: string;
+          targetGrade: number;
+          parentName: string;
+          parentPhone: string;
+          stage: string;
+          notes: string | null;
+          createdAt: string;
+        }>;
+      }>(`/admissions${q ? `?${q}` : ''}`);
+    },
+    create: (body: { childName: string; targetGrade: number; parentName: string; parentPhone: string; notes?: string }) =>
+      request('/admissions', { method: 'POST', body: JSON.stringify(body) }),
+    submitPublic: (slug: string, body: { childName: string; targetGrade: number; parentName: string; parentPhone: string; notes?: string }) =>
+      request<{ appNumber: string; schoolName: string; message: string }>(`/admissions/public/${encodeURIComponent(slug)}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    updateStage: (id: string, stage: string) =>
+      request(`/admissions/${encodeURIComponent(id)}/stage`, { method: 'PATCH', body: JSON.stringify({ stage }) }),
+    enroll: (id: string) =>
+      request<{
+        student: { studentCode: string; className: string; login: string; tempPassword: string };
+        parentCredentials: { login: string; tempPassword: string } | null;
+      }>(`/admissions/${encodeURIComponent(id)}/enroll`, { method: 'POST', body: JSON.stringify({}) }),
+  },
+
+  hr: {
+    staff: () =>
+      request<{
+        totalStaff: number;
+        payrollFund: number;
+        staff: Array<{
+          id: string;
+          userId: string;
+          fullName: string;
+          login: string;
+          department: string | null;
+          position: string | null;
+          workStartTime: string;
+          workEndTime: string;
+          baseSalary: number;
+          timesheet: { daysPresent: number; workedHours: number; lateCount: number; lateMinutes: number; absentDays: number };
+          pendingLeaves: number;
+        }>;
+      }>('/hr/staff'),
+    leaves: () =>
+      request<Array<{ id: string; staffName: string; position: string | null; startDate: string; endDate: string; reason: string | null; status: string }>>('/hr/leaves'),
+    requestLeave: (body: { startDate: string; endDate: string; reason?: string }) =>
+      request('/hr/leaves', { method: 'POST', body: JSON.stringify(body) }),
+    updateLeaveStatus: (id: string, status: 'APPROVED' | 'REJECTED') =>
+      request(`/hr/leaves/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+    payroll: () =>
+      request<Array<{ id: string; month: string; status: string; totalAmount: number; items: Array<{ fullName: string; position: string; baseSalary: number; bonus: number; netSalary: number }> }>>('/hr/payroll'),
+    generatePayroll: (month: string) =>
+      request<{ id: string; month: string; totalAmount: number; items: Array<{ fullName: string; position: string; baseSalary: number; bonus: number; netSalary: number }> }>('/hr/payroll', {
+        method: 'POST',
+        body: JSON.stringify({ month }),
+      }),
+  },
+
+  lms: {
+    courses: () =>
+      request<Array<{
+        id: string;
+        title: string;
+        description: string | null;
+        schoolClass: { id: string; name: string };
+        subject: { id: string; nameUzLatn: string };
+        materials: Array<{
+          id: string;
+          title: string;
+          type: 'VIDEO' | 'PDF' | 'LINK' | 'QUIZ';
+          content: string | null;
+          fileUrl: string | null;
+          _count: { quizAttempts: number };
+        }>;
+      }>>('/lms/courses'),
+    submitQuiz: (materialId: string, answers: Record<string, number>, recordGrade = false) =>
+      request<{
+        score: number;
+        maxScore: number;
+        percent: number;
+        fivePointGrade: number;
+        results: Array<{ id: string; isCorrect: boolean; correctIndex: number }>;
+      }>(`/lms/quizzes/${encodeURIComponent(materialId)}/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ answers, recordGrade }),
+      }),
+  },
+
+  turnstile: {
+    today: (status?: string) =>
+      request<{
+        date: string;
+        summary: { all: number; notInClass: number; inSchool: number; notEntered: number; exited: number };
+        students: Array<{ studentId: string; userId: string; fullName: string; className: string; status: string; arrivedAt: string | null; lastDirection: string | null }>;
+      }>(`/turnstile/today${status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : ''}`),
+    devices: () => request<Array<{ id: string; name: string; vendor: string; ipAddress: string | null; isOnline: boolean }>>('/turnstile/devices'),
+    cards: () => request<Array<{ id: string; cardUid: string; isActive: boolean; user: { id: string; firstName: string; lastName: string } }>>('/turnstile/cards'),
+    ingestTap: (cardUid: string, direction: 'IN' | 'OUT') =>
+      request('/turnstile/ingest', { method: 'POST', body: JSON.stringify({ cardUid, direction }) }),
+  },
+
+  warehouse: {
+    items: () => request<Array<{ id: string; name: string; unit: string; balance: number }>>('/warehouse/items'),
+    movements: () => request<Array<{ id: string; type: string; quantity: number; reason: string | null; supplier: string | null; priceUzs: number | null; createdAt: string; item: { name: string; unit: string } }>>('/warehouse/movements'),
+    createMovement: (body: { itemId: string; type: 'IN' | 'OUT'; quantity: number; reason?: string; supplier?: string; priceUzs?: number }) =>
+      request('/warehouse/movements', { method: 'POST', body: JSON.stringify(body) }),
+    reconcile: (counts: Array<{ itemId: string; actualQuantity: number; reason?: string }>) =>
+      request<{ adjustedCount: number; adjustments: Array<{ item: string; diff: number; newBalance: number }> }>('/warehouse/inventory', {
+        method: 'POST',
+        body: JSON.stringify({ counts }),
+      }),
+  },
+
+  kitchen: {
+    menu: () => request<Array<{ id: string; date: string; mealType: string; dishName: string; portions: number }>>('/kitchen/menu'),
+    sufficiency: (days: number) =>
+      request<{
+        days: number;
+        shortages: Array<{ itemId: string; name: string; unit: string; needed: number; inStock: number; diff: number }>;
+        sufficient: Array<{ itemId: string; name: string; unit: string; needed: number; inStock: number; diff: number }>;
+      }>(`/kitchen/sufficiency?days=${days}`),
+  },
+
+  library: {
+    books: () => request<Array<{ id: string; title: string; author: string | null; isbn: string | null; copies: number; available: number }>>('/library/books'),
+    loans: () => request<Array<{ id: string; borrowedAt: string; dueAt: string; returnedAt: string | null; book: { title: string }; student: { user: { firstName: string; lastName: string } } }>>('/library/loans'),
+    createLoan: (bookId: string, studentId: string) =>
+      request('/library/loans', { method: 'POST', body: JSON.stringify({ bookId, studentId }) }),
+    returnLoan: (loanId: string) =>
+      request(`/library/loans/${encodeURIComponent(loanId)}/return`, { method: 'POST' }),
+  },
+
+  tasks: {
+    list: () =>
+      request<{
+        summary: { inProgress: number; overdue: number; done: number };
+        assignees: Array<{ name: string; total: number; done: number }>;
+        tasks: Array<{ id: string; title: string; dueDate: string; status: string; assignee: { firstName: string; lastName: string } }>;
+      }>('/tasks'),
+    updateStatus: (id: string, status: 'IN_PROGRESS' | 'DONE' | 'OVERDUE') =>
+      request(`/tasks/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  },
 };
 
 export function downloadCsvFile(filename: string, headers: string[], rows: Array<Array<string | number>>) {
