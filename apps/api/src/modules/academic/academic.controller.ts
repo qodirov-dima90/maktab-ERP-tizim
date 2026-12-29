@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
-import { StudentStatus } from '@maktab/db';
+import { AttendanceStatus, StudentStatus } from '@maktab/db';
 import { calculateUzbekSchoolMetrics } from '@maktab/shared';
 import { PrismaService } from '../../common/prisma.service';
 import {
@@ -30,38 +30,228 @@ export class AcademicController {
     return user.schoolId;
   }
 
-  /** Role-aware dashboard KPI summary (30-day attendance, average grade, O'TM, classes) */
+  /** Role-aware dashboard KPI summary (30-day attendance, average grade, O'TM, classes, Action Center) */
   @Get('dashboard')
   async getDashboard(@CurrentUser() user: AuthUser) {
     const schoolId = this.requireSchool(user);
     const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000);
 
-    const [studentCount, classCount, teacherCount, attendances, grades] =
-      await Promise.all([
-        this.prisma.studentProfile.count({ where: { schoolId, status: 'STUDYING' } }),
-        this.prisma.schoolClass.count({ where: { schoolId } }),
-        this.prisma.userRole.count({
-          where: { role: { schoolId, slug: 'teacher' } },
-        }),
-        this.prisma.attendance.findMany({
-          where: { schoolId, markedAt: { gte: thirtyDaysAgo } },
-          select: { status: true },
-        }),
-        this.prisma.grade.findMany({
-          where: { schoolId, date: { gte: thirtyDaysAgo } },
-          select: { value: true },
-        }),
-      ]);
+    // Compute current weekday in Tashkent (UTC+5); fallback to Monday (1) on weekends
+    const tashkentNow = new Date(Date.now() + 5 * 3600000);
+    const jsDay = tashkentNow.getUTCDay();
+    const targetDay = jsDay >= 1 && jsDay <= 5 ? jsDay : 1;
 
-    const presentOrLate = attendances.filter(
-      (a) => a.status === 'PRESENT' || a.status === 'LATE',
-    ).length;
+    const dayStart = new Date();
+    dayStart.setUTCHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setUTCDate(dayEnd.getUTCDate() + 1);
+
+    const [
+      studentCount,
+      classCount,
+      teacherCount,
+      classes,
+      attendances,
+      grades,
+      todaySlots,
+      openInvoices,
+      pendingAdmissionsCount,
+      openTasksCount,
+      turnstileLogsToday,
+      studyingStudents,
+      absentToday,
+      warehouseItems,
+      kitchenMenus,
+    ] = await Promise.all([
+      this.prisma.studentProfile.count({ where: { schoolId, status: 'STUDYING' } }),
+      this.prisma.schoolClass.count({ where: { schoolId } }),
+      this.prisma.userRole.count({
+        where: { role: { schoolId, slug: 'teacher' } },
+      }),
+      this.prisma.schoolClass.findMany({
+        where: { schoolId },
+        include: { _count: { select: { students: true } } },
+        orderBy: [{ gradeLevel: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.attendance.findMany({
+        where: { schoolId, markedAt: { gte: thirtyDaysAgo } },
+        select: { status: true, markedAt: true, studentId: true },
+      }),
+      this.prisma.grade.findMany({
+        where: { schoolId, date: { gte: thirtyDaysAgo } },
+        select: { value: true, date: true, student: { select: { classId: true } } },
+      }),
+      this.prisma.timetableSlot.findMany({
+        where: { schoolId, isActive: true, dayOfWeek: targetDay },
+        include: {
+          schoolClass: { select: { name: true } },
+          subject: { select: { nameUzLatn: true } },
+          teacher: { select: { firstName: true, lastName: true } },
+          room: { select: { name: true } },
+        },
+        orderBy: [{ slotNumber: 'asc' }, { schoolClass: { name: 'asc' } }],
+      }),
+      this.prisma.invoice.findMany({
+        where: { schoolId, status: { notIn: ['PAID', 'CANCELLED'] } },
+        select: { amount: true, paidAmount: true, status: true, dueDate: true },
+      }),
+      this.prisma.admissionApplication.count({
+        where: { schoolId, stage: { in: ['NEW', 'CONTACTED', 'INTERVIEW'] } },
+      }),
+      this.prisma.staffTask.count({
+        where: { schoolId, status: { not: 'DONE' } },
+      }),
+      this.prisma.turnstileLog.findMany({
+        where: { schoolId, tappedAt: { gte: dayStart, lt: dayEnd } },
+        orderBy: { tappedAt: 'asc' },
+      }),
+      this.prisma.studentProfile.findMany({
+        where: { schoolId, status: 'STUDYING' },
+        select: {
+          id: true,
+          userId: true,
+          user: { select: { firstName: true, lastName: true } },
+          schoolClass: { select: { name: true } },
+        },
+      }),
+      this.prisma.attendance.findMany({
+        where: { schoolId, markedAt: { gte: dayStart, lt: dayEnd }, status: AttendanceStatus.ABSENT },
+        select: { studentId: true },
+      }),
+      this.prisma.warehouseItem.findMany({
+        where: { schoolId },
+        select: { id: true, name: true, unit: true, balance: true },
+      }),
+      this.prisma.kitchenMenu.findMany({
+        where: { schoolId },
+        select: { portions: true, ingredients: true },
+      }),
+    ]);
+
+    const presentCount = attendances.filter((a) => a.status === 'PRESENT').length;
+    const lateCount = attendances.filter((a) => a.status === 'LATE').length;
+    const excusedCount = attendances.filter((a) => a.status === 'EXCUSED').length;
+    const absentCount = attendances.filter((a) => a.status === 'ABSENT').length;
+
     const attendancePercent =
       attendances.length > 0
-        ? Number(((presentOrLate / attendances.length) * 100).toFixed(1))
+        ? Number((((presentCount + lateCount) / attendances.length) * 100).toFixed(1))
         : 100;
 
     const metrics = calculateUzbekSchoolMetrics(grades.map((g) => g.value));
+
+    // Real per-class performance
+    const classAverages = classes.map((cls) => {
+      const clsGrades = grades
+        .filter((g) => g.student?.classId === cls.id)
+        .map((g) => g.value);
+      const clsMetrics = calculateUzbekSchoolMetrics(clsGrades);
+      return {
+        classId: cls.id,
+        className: cls.name,
+        gradeLevel: cls.gradeLevel,
+        studentCount: cls._count.students,
+        averageGrade: clsMetrics.average,
+        qualityPercent: clsMetrics.qualityPercent,
+        otmPercent: clsMetrics.otmPercent,
+        gradeCount: clsGrades.length,
+      };
+    });
+
+    // Grade distribution (5 / 4 / 3 / 2)
+    const totalGrades = grades.length;
+    const gradeDistribution = {
+      total: totalGrades,
+      buckets: [5, 4, 3, 2].map((grade) => {
+        const count = grades.filter((g) => Math.round(g.value) === grade).length;
+        return {
+          grade,
+          count,
+          percent: totalGrades > 0 ? Math.round((count / totalGrades) * 100) : 0,
+        };
+      }),
+    };
+
+    // Daily attendance series (last 14 recorded days)
+    const byDate = new Map<string, { presentOrLate: number; total: number }>();
+    for (const a of attendances) {
+      const iso = a.markedAt.toISOString().slice(0, 10);
+      const cur = byDate.get(iso) ?? { presentOrLate: 0, total: 0 };
+      cur.total += 1;
+      if (a.status === 'PRESENT' || a.status === 'LATE') cur.presentOrLate += 1;
+      byDate.set(iso, cur);
+    }
+    const dailyAttendance = Array.from(byDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-14)
+      .map(([date, stats]) => ({
+        date,
+        label: `${date.slice(8, 10)}.${date.slice(5, 7)}`,
+        percent: stats.total > 0 ? Number(((stats.presentOrLate / stats.total) * 100).toFixed(1)) : 100,
+        total: stats.total,
+      }));
+
+    // Today's lessons strictly for targetDay
+    const todayLessons = todaySlots.map((s) => ({
+      id: s.id,
+      slotNumber: s.slotNumber,
+      startTime: s.startTime,
+      endTime: s.endTime,
+      className: s.schoolClass.name,
+      subject: s.subject.nameUzLatn,
+      teacher: `${s.teacher.lastName} ${s.teacher.firstName}`,
+      room: s.room?.name ?? '',
+    }));
+
+    // Action Center: Finance debt (convert BigInt via Number)
+    let debtorsCount = 0;
+    let totalDebtUzs = 0;
+    for (const inv of openInvoices) {
+      const remaining = Math.max(0, Number(inv.amount) - Number(inv.paidAmount));
+      if (remaining > 0) {
+        debtorsCount += 1;
+        totalDebtUzs += remaining;
+      }
+    }
+
+    // Action Center: Turnstile cross-check ("Entered school, marked ABSENT in class")
+    const absentStudentIds = new Set(absentToday.map((a) => a.studentId));
+    const logsByUser = new Map<string, Array<{ direction: string }>>();
+    for (const log of turnstileLogsToday) {
+      const arr = logsByUser.get(log.userId) ?? [];
+      arr.push({ direction: log.direction });
+      logsByUser.set(log.userId, arr);
+    }
+    const turnstileAlerts: Array<{ fullName: string; className: string }> = [];
+    for (const st of studyingStudents) {
+      const stLogs = logsByUser.get(st.userId) ?? [];
+      const firstIn = stLogs.some((l) => l.direction === 'IN');
+      const lastDir = stLogs[stLogs.length - 1]?.direction;
+      if (firstIn && lastDir !== 'OUT' && absentStudentIds.has(st.id)) {
+        turnstileAlerts.push({
+          fullName: `${st.user.lastName} ${st.user.firstName}`,
+          className: st.schoolClass?.name ?? '',
+        });
+      }
+    }
+
+    // Action Center: Kitchen sufficiency (1 day)
+    const requiredByItem = new Map<string, number>();
+    for (const m of kitchenMenus) {
+      const ings = (m.ingredients as unknown as Array<{ itemId: string; gramsPerPortion: number }>) ?? [];
+      for (const ing of ings) {
+        const neededKg = (Number(ing.gramsPerPortion) * m.portions) / 1000;
+        requiredByItem.set(ing.itemId, (requiredByItem.get(ing.itemId) ?? 0) + neededKg);
+      }
+    }
+    const shortages: Array<{ name: string; diff: number; unit: string }> = [];
+    for (const item of warehouseItems) {
+      const needed = Number((requiredByItem.get(item.id) ?? 0).toFixed(1));
+      if (needed <= 0) continue;
+      const diff = Number((item.balance - needed).toFixed(1));
+      if (diff < 0) shortages.push({ name: item.name, diff, unit: item.unit });
+    }
+    shortages.sort((a, b) => a.diff - b.diff);
 
     return {
       studentCount,
@@ -72,10 +262,25 @@ export class AcademicController {
       qualityPercent: metrics.qualityPercent,
       otmPercent: metrics.otmPercent,
       attendanceBreakdown: {
-        present: attendances.filter((a) => a.status === 'PRESENT').length,
-        late: attendances.filter((a) => a.status === 'LATE').length,
-        excused: attendances.filter((a) => a.status === 'EXCUSED').length,
-        absent: attendances.filter((a) => a.status === 'ABSENT').length,
+        present: presentCount,
+        late: lateCount,
+        excused: excusedCount,
+        absent: absentCount,
+      },
+      classAverages,
+      gradeDistribution,
+      dailyAttendance,
+      todayDayOfWeek: targetDay,
+      todayLessons,
+      actionCenter: {
+        turnstileNotInClassCount: turnstileAlerts.length,
+        turnstileAlerts: turnstileAlerts.slice(0, 5),
+        debtorsCount,
+        totalDebtUzs,
+        pendingAdmissionsCount,
+        kitchenShortagesCount: shortages.length,
+        topKitchenShortage: shortages[0] ?? null,
+        openTasksCount,
       },
     };
   }

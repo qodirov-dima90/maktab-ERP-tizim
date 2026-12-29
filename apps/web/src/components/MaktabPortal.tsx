@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Award,
@@ -10,6 +10,7 @@ import {
   Calendar,
   CheckSquare,
   ClipboardList,
+  Clock,
   Database,
   DoorOpen,
   FileBarChart2,
@@ -23,6 +24,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  Search,
   Send,
   Settings,
   Shield,
@@ -33,6 +35,7 @@ import {
   Utensils,
   Wallet,
   Wand2,
+  X,
 } from 'lucide-react';
 import { calculateUzbekSchoolMetrics, type Locale, type ThemeMode } from '@maktab/shared';
 import { DICTIONARIES } from '@/lib/i18n';
@@ -41,6 +44,7 @@ import {
   clearSession,
   getStoredToken,
   getStoredUser,
+  type DashboardData,
   type StoredUser,
 } from '@/lib/api';
 import { CredentialsTab } from './tabs/CredentialsTab';
@@ -55,6 +59,7 @@ import { LmsTab } from './tabs/LmsTab';
 import { TurnstileTab } from './tabs/TurnstileTab';
 import { KitchenWarehouseTab } from './tabs/KitchenWarehouseTab';
 import { LibraryTab, TasksTab } from './tabs/LibraryAndTasksTab';
+import { DirectorDashboard } from './dashboards/DirectorDashboard';
 
 type RoleKey = 'super_admin' | 'teacher' | 'parent' | 'student';
 type TabKey =
@@ -114,6 +119,97 @@ const SAMPLE_TIMETABLE = [
   { slot: 7, time: '12:55–13:35', subject: 'Tabiiy fanlar', teacher: 'Hakimova Lola', room: '203' },
 ];
 
+const DEFAULT_BELL_SLOTS: Array<{ slot: number; start: string; end: string }> = [
+  { slot: 1, start: '08:30', end: '09:10' },
+  { slot: 2, start: '09:15', end: '09:55' },
+  { slot: 3, start: '10:00', end: '10:40' },
+  { slot: 4, start: '10:45', end: '11:25' },
+  { slot: 5, start: '11:30', end: '12:10' },
+  { slot: 6, start: '12:10', end: '12:50' },
+  { slot: 7, start: '12:55', end: '13:35' },
+  { slot: 8, start: '13:40', end: '14:20' },
+  { slot: 9, start: '14:25', end: '15:05' },
+];
+
+function getCurrentBellSlot(): string {
+  const tashkent = new Date(Date.now() + 5 * 3600000);
+  const mins = tashkent.getUTCHours() * 60 + tashkent.getUTCMinutes();
+  for (const s of DEFAULT_BELL_SLOTS) {
+    const [sh, sm] = s.start.split(':').map(Number);
+    const [eh, em] = s.end.split(':').map(Number);
+    const startM = sh * 60 + sm;
+    const endM = eh * 60 + em;
+    if (mins >= startM && mins <= endM) {
+      return s.slot === 6
+        ? `Tushlik · ${s.start}–${s.end}`
+        : `${s.slot}-dars · ${s.start}–${s.end} (${endM - mins} daq)`;
+    }
+  }
+  const hh = String(tashkent.getUTCHours()).padStart(2, '0');
+  const mm = String(tashkent.getUTCMinutes()).padStart(2, '0');
+  return `Toshkent · ${hh}:${mm}`;
+}
+
+const DEMO_DASHBOARD: DashboardData = {
+  studentCount: 684,
+  classCount: 29,
+  teacherCount: 64,
+  attendancePercent: 96.6,
+  averageGrade: 4.35,
+  qualityPercent: 85.4,
+  otmPercent: 72.8,
+  attendanceBreakdown: {
+    present: 5513,
+    late: 119,
+    excused: 82,
+    absent: 114,
+  },
+  classAverages: [
+    { classId: 'c-5a', className: '5-A', gradeLevel: 5, studentCount: 24, averageGrade: 4.48, qualityPercent: 91.7, otmPercent: 78.4, gradeCount: 168 },
+    { classId: 'c-1a', className: '1-A', gradeLevel: 1, studentCount: 22, averageGrade: 4.25, qualityPercent: 86.4, otmPercent: 73.1, gradeCount: 132 },
+    { classId: 'c-5b', className: '5-B', gradeLevel: 5, studentCount: 24, averageGrade: 4.12, qualityPercent: 82.0, otmPercent: 69.5, gradeCount: 154 },
+    { classId: 'c-6a', className: '6-A', gradeLevel: 6, studentCount: 23, averageGrade: 4.04, qualityPercent: 79.3, otmPercent: 67.2, gradeCount: 141 },
+  ],
+  gradeDistribution: {
+    total: 1675,
+    buckets: [
+      { grade: 5, count: 460, percent: 27 },
+      { grade: 4, count: 881, percent: 53 },
+      { grade: 3, count: 330, percent: 20 },
+      { grade: 2, count: 4, percent: 0 },
+    ],
+  },
+  dailyAttendance: [
+    { date: '2026-12-10', label: '10.12', percent: 95.8, total: 640 },
+    { date: '2026-12-11', label: '11.12', percent: 97.1, total: 640 },
+    { date: '2026-12-12', label: '12.12', percent: 94.9, total: 638 },
+    { date: '2026-12-15', label: '15.12', percent: 96.4, total: 642 },
+    { date: '2026-12-16', label: '16.12', percent: 97.8, total: 642 },
+    { date: '2026-12-17', label: '17.12', percent: 95.2, total: 641 },
+    { date: '2026-12-18', label: '18.12', percent: 96.9, total: 640 },
+    { date: '2026-12-19', label: '19.12', percent: 98.1, total: 640 },
+    { date: '2026-12-22', label: '22.12', percent: 96.6, total: 642 },
+  ],
+  todayDayOfWeek: 1,
+  todayLessons: [
+    { id: 'tl1', slotNumber: 1, startTime: '08:30', endTime: '09:10', className: '5-A', subject: 'Matematika', teacher: 'Alieva Dilnoza', room: '203' },
+    { id: 'tl2', slotNumber: 2, startTime: '09:15', endTime: '09:55', className: '5-A', subject: 'Ingliz tili', teacher: 'Rahimov Jasur', room: '203' },
+    { id: 'tl3', slotNumber: 3, startTime: '10:00', endTime: '10:40', className: '5-A', subject: 'Ona tili', teacher: 'Yusupova Nargiza', room: '203' },
+    { id: 'tl4', slotNumber: 4, startTime: '10:45', endTime: '11:25', className: '5-A', subject: 'Informatika', teacher: 'Qosimov Timur', room: '101' },
+    { id: 'tl5', slotNumber: 5, startTime: '11:30', endTime: '12:10', className: '5-A', subject: 'Tarix', teacher: 'Sobirov Anvar', room: '203' },
+  ],
+  actionCenter: {
+    turnstileNotInClassCount: 1,
+    turnstileAlerts: [{ fullName: "Toshpo'latov Jahongir", className: '5-A' }],
+    debtorsCount: 2,
+    totalDebtUzs: 6400000,
+    pendingAdmissionsCount: 3,
+    kitchenShortagesCount: 1,
+    topKitchenShortage: { name: 'Guruch', diff: -15.2, unit: 'kg' },
+    openTasksCount: 3,
+  },
+};
+
 function mapPrimaryRole(roles: string[]): RoleKey {
   if (roles.includes('super_admin') || roles.includes('deputy')) return 'super_admin';
   if (roles.includes('teacher')) return 'teacher';
@@ -131,16 +227,13 @@ export function MaktabPortal() {
   const [theme, setTheme] = useState<ThemeMode>('system');
   const [tab, setTab] = useState<TabKey>('dashboard');
 
-  // Dashboard live KPIs
-  const [dashStats, setDashStats] = useState({
-    studentCount: 684,
-    classCount: 29,
-    teacherCount: 64,
-    attendancePercent: 96.6,
-    averageGrade: 4.35,
-    qualityPercent: 85.4,
-    otmPercent: 72.8,
-  });
+  // Executive pilot helpers (Live Bell + Ctrl+K Command Palette)
+  const [bellLabel, setBellLabel] = useState<string>('');
+  const [cmdQuery, setCmdQuery] = useState('');
+  const cmdDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  // Dashboard live KPIs & executive analytics
+  const [dashStats, setDashStats] = useState<DashboardData>(DEMO_DASHBOARD);
 
   // Classes & Subjects (for live Journal & Homework)
   const [liveClassId, setLiveClassId] = useState<string>('');
@@ -223,6 +316,27 @@ export function MaktabPortal() {
     }
     setIsLive(true);
   }, []);
+
+  // Executive pilot: Live Bell Tashkent clock & Ctrl+K / Cmd+K quick navigation
+  useEffect(() => {
+    setBellLabel(getCurrentBellSlot());
+    const id = setInterval(() => setBellLabel(getCurrentBellSlot()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    if (role !== 'super_admin') return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdQuery('');
+        const dlg = cmdDialogRef.current;
+        if (dlg && !dlg.open) dlg.showModal();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [role]);
 
   // Load live data when connected to API
   useEffect(() => {
@@ -494,9 +608,7 @@ export function MaktabPortal() {
         student: 'Sevara Karimova (5-A)',
       }[role];
 
-  return (
-    <div className="app-shell" data-role={role}>
-      {/* Sidebar */}
+  const legacySidebar = (
       <aside className="sidebar" aria-label="Asosiy menyu">
         <div className="brand">
           <span className="brand-mark">M</span>
@@ -538,9 +650,9 @@ export function MaktabPortal() {
           )}
         </div>
       </aside>
+  );
 
-      {/* Main Workspace */}
-      <main className="main-area">
+  const legacyHeader = (
         <header className="role-banner">
           <div>
             <div className="role-banner-sub" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -607,9 +719,9 @@ export function MaktabPortal() {
             )}
           </div>
         </header>
+  );
 
-        {/* DASHBOARD TAB */}
-        {tab === 'dashboard' && (
+  const legacyDashboard = (
           <>
             <section className="kpi-grid">
               <div className="card">
@@ -709,8 +821,10 @@ export function MaktabPortal() {
               </div>
             </section>
           </>
-        )}
+  );
 
+  const tabPanels = (
+    <>
         {/* CLASS GRADEBOOK (JOURNAL) TAB */}
         {tab === 'journal' && (
           <section className="card">
@@ -1174,6 +1288,285 @@ export function MaktabPortal() {
             </div>
           </section>
         )}
+    </>
+  );
+
+  if (role === 'super_admin') {
+    const execGroups: Array<{ label: string; keys: TabKey[] }> = [
+      { label: 'Asosiy', keys: ['dashboard', 'reports'] },
+      {
+        label: 'Akademik',
+        keys: ['journal', 'attendance', 'homework', 'timetable', 'autoTimetable', 'lms', 'notes'],
+      },
+      {
+        label: 'Biznes va Xavfsizlik',
+        keys: ['finance', 'admissions', 'hr', 'turnstile'],
+      },
+      {
+        label: 'Operatsiyalar va Boshqaruv',
+        keys: ['kitchenWarehouse', 'library', 'tasks', 'dataEntry', 'credentials', 'roles', 'audit', 'settings'],
+      },
+    ];
+
+    const activeNavItem = visibleNav.find((n) => n.key === tab);
+    const schoolDisplayName = sessionUser?.school?.name || 'MaktabOS Demo School';
+    const initials = userDisplayName
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((p) => p[0] || '')
+      .join('')
+      .toUpperCase() || 'RK';
+
+    const filteredCmdItems = visibleNav.filter((item) =>
+      item.label.toLowerCase().includes(cmdQuery.trim().toLowerCase()),
+    );
+
+    const openCmdPalette = () => {
+      setCmdQuery('');
+      const dlg = cmdDialogRef.current;
+      if (dlg && !dlg.open) dlg.showModal();
+    };
+
+    const closeCmdPalette = () => {
+      const dlg = cmdDialogRef.current;
+      if (dlg?.open) dlg.close();
+    };
+
+    return (
+      <div className="exec-shell" data-role="super_admin">
+        {/* Compact Grouped Collapsible Sidebar */}
+        <aside className="exec-sidebar" aria-label="Asosiy boshqaruv menyusi">
+          <div className="exec-brand">
+            <span className="exec-brand-mark">M</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="exec-brand-title">{t.appName}</div>
+              <div className="exec-brand-sub" title={schoolDisplayName}>
+                {schoolDisplayName}
+              </div>
+            </div>
+          </div>
+
+          <nav className="exec-nav-scroll" aria-label="Bo'limlar">
+            {execGroups.map((group) => {
+              const items = group.keys
+                .map((k) => visibleNav.find((n) => n.key === k))
+                .filter((n): n is NonNullable<typeof n> => Boolean(n));
+              if (items.length === 0) return null;
+              return (
+                <details key={group.label} className="exec-nav-group" open>
+                  <summary>{group.label}</summary>
+                  <div className="exec-nav-list">
+                    {items.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        className={`exec-nav-btn ${tab === item.key ? 'active' : ''}`}
+                        aria-current={tab === item.key ? 'page' : undefined}
+                        onClick={() => setTab(item.key)}
+                      >
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
+          </nav>
+
+          <div className="exec-sidebar-footer">
+            <Link href="/tg" className="exec-nav-btn">
+              <Send size={16} />
+              <span>{t.nav.tgMiniApp}</span>
+            </Link>
+            {isLive ? (
+              <button type="button" className="exec-nav-btn" onClick={handleSignOut}>
+                <LogOut size={16} />
+                <span>{t.auth.signOut}</span>
+              </button>
+            ) : (
+              <Link href="/login" className="exec-nav-btn">
+                <LogIn size={16} />
+                <span>{t.auth.signIn}</span>
+              </Link>
+            )}
+            <div className="exec-user-row">
+              <span className="exec-avatar">{initials}</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {userDisplayName}
+                </div>
+                <div style={{ fontSize: '0.7rem', color: 'var(--exec-muted)' }}>
+                  {t.roleNames.super_admin}
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        {/* Main Column */}
+        <div className="exec-body">
+          <header className="exec-topbar">
+            <div className="exec-topbar-left">
+              <div className="exec-breadcrumb">
+                <span className="exec-breadcrumb-role">{t.roleNames.super_admin}</span>
+                <span className="exec-breadcrumb-sep">/</span>
+                <span className="exec-breadcrumb-page">{activeNavItem?.label || t.nav.dashboard}</span>
+              </div>
+              {bellLabel && (
+                <span className="exec-bell-pill num">
+                  <Clock size={12} />
+                  <span>{bellLabel}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="exec-topbar-right">
+              <button
+                type="button"
+                className="exec-cmd-trigger"
+                onClick={openCmdPalette}
+                aria-label="Tezkor qidiruv"
+              >
+                <Search size={13} />
+                <span className="exec-cmd-label">Tezkor o&apos;tish</span>
+                <kbd className="exec-kbd">Ctrl+K</kbd>
+              </button>
+
+              <span className="exec-status-badge">
+                <span className={`status-dot ${isLive ? '' : 'offline'}`} />
+                {isLive ? t.auth.liveApi : t.auth.offlineDemo}
+              </span>
+
+              {!isLive && (
+                <select
+                  aria-label="Rolni tanlash"
+                  className="exec-ctrl-select"
+                  value={role}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as RoleKey;
+                    setRole(nextRole);
+                    setTab('dashboard');
+                  }}
+                >
+                  <option value="super_admin">{t.roleNames.super_admin}</option>
+                  <option value="teacher">{t.roleNames.teacher}</option>
+                  <option value="parent">{t.roleNames.parent}</option>
+                  <option value="student">{t.roleNames.student}</option>
+                </select>
+              )}
+
+              <select
+                aria-label="Tilni tanlash"
+                className="exec-ctrl-select"
+                value={locale}
+                onChange={(e) => applyLocale(e.target.value as Locale)}
+              >
+                <option value="uz-Latn">O&apos;z</option>
+                <option value="uz-Cyrl">Ўз</option>
+                <option value="ru">RU</option>
+                <option value="en">EN</option>
+              </select>
+
+              <button
+                type="button"
+                className="exec-ctrl-btn"
+                aria-label="Mavzuni almashtirish"
+                onClick={() => applyTheme(theme === 'dark' ? 'light' : 'dark')}
+              >
+                {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+              </button>
+
+              {!isLive && (
+                <Link href="/login" className="exec-ctrl-btn exec-ctrl-btn-primary">
+                  <LogIn size={13} />
+                  <span>{t.auth.signIn}</span>
+                </Link>
+              )}
+            </div>
+          </header>
+
+          <main className="exec-main">
+            {tab === 'dashboard' ? (
+              <DirectorDashboard
+                isLive={isLive}
+                dashStats={dashStats}
+                schoolName={schoolDisplayName}
+                onNavigate={(target) => setTab(target)}
+              />
+            ) : (
+              tabPanels
+            )}
+          </main>
+        </div>
+
+        {/* Native Command Palette Dialog (Ctrl+K) — Modern Web Guidance */}
+        <dialog
+          ref={cmdDialogRef}
+          className="maktab-dialog"
+          aria-labelledby="cmd-palette-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeCmdPalette();
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <h2 id="cmd-palette-title" style={{ fontSize: '1rem', fontWeight: 700 }}>
+              Tezkor bo&apos;limga o&apos;tish
+            </h2>
+            <button
+              type="button"
+              className="exec-ctrl-btn"
+              aria-label="Yopish"
+              onClick={closeCmdPalette}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <input
+            type="search"
+            className="text-input"
+            placeholder="Bo'lim nomini yozing (masalan: Moliya, Jurnal, Turniket)..."
+            value={cmdQuery}
+            onChange={(e) => setCmdQuery(e.target.value)}
+            autoFocus
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 300, overflowY: 'auto' }}>
+            {filteredCmdItems.length === 0 ? (
+              <div className="field-hint" style={{ padding: '10px 4px' }}>
+                Mos bo&apos;lim topilmadi.
+              </div>
+            ) : (
+              filteredCmdItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  className="exec-cmd-item"
+                  onClick={() => {
+                    setTab(item.key);
+                    closeCmdPalette();
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </span>
+                  {tab === item.key && <span className="badge badge-blue">Joriy</span>}
+                </button>
+              ))
+            )}
+          </div>
+        </dialog>
+      </div>
+    );
+  }
+
+  return (
+    <div className="app-shell" data-role={role}>
+      {legacySidebar}
+      <main className="main-area">
+        {legacyHeader}
+        {tab === 'dashboard' && legacyDashboard}
+        {tabPanels}
       </main>
     </div>
   );

@@ -116,6 +116,63 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export interface DashboardData {
+  studentCount: number;
+  classCount: number;
+  teacherCount: number;
+  attendancePercent: number;
+  averageGrade: number;
+  qualityPercent: number;
+  otmPercent: number;
+  attendanceBreakdown: {
+    present: number;
+    late: number;
+    excused: number;
+    absent: number;
+  };
+  classAverages: Array<{
+    classId: string;
+    className: string;
+    gradeLevel: number;
+    studentCount: number;
+    averageGrade: number;
+    qualityPercent: number;
+    otmPercent: number;
+    gradeCount: number;
+  }>;
+  gradeDistribution: {
+    total: number;
+    buckets: Array<{ grade: number; count: number; percent: number }>;
+  };
+  dailyAttendance: Array<{
+    date: string;
+    label: string;
+    percent: number;
+    total: number;
+  }>;
+  todayDayOfWeek: number;
+  todayLessons: Array<{
+    id: string;
+    slotNumber: number;
+    startTime: string;
+    endTime: string;
+    className: string;
+    subject: string;
+    teacher: string;
+    room: string;
+  }>;
+  actionCenter: {
+    turnstileNotInClassCount: number;
+    turnstileAlerts: Array<{ fullName: string; className: string }>;
+    debtorsCount: number;
+    totalDebtUzs: number;
+    pendingAdmissionsCount: number;
+    kitchenShortagesCount: number;
+    topKitchenShortage: { name: string; diff: number; unit: string } | null;
+    openTasksCount: number;
+  };
+}
+
 export const api = {
   auth: {
     login: (login: string, password: string) =>
@@ -156,22 +213,7 @@ export const api = {
   },
 
   academic: {
-    dashboard: () =>
-      request<{
-        studentCount: number;
-        classCount: number;
-        teacherCount: number;
-        attendancePercent: number;
-        averageGrade: number;
-        qualityPercent: number;
-        otmPercent: number;
-        attendanceBreakdown: {
-          present: number;
-          late: number;
-          excused: number;
-          absent: number;
-        };
-      }>('/academic/dashboard'),
+    dashboard: () => request<DashboardData>('/academic/dashboard'),
     structure: () =>
       request<{
         branches: Array<{ id: string; name: string; address?: string; phone?: string }>;
