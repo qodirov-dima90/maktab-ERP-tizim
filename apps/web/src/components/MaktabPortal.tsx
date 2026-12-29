@@ -594,6 +594,17 @@ export function MaktabPortal() {
             >
               {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
             </button>
+
+            {!isLive && (
+              <Link
+                href="/login"
+                className="chip-select"
+                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <LogIn size={14} />
+                <span>{t.auth.signIn}</span>
+              </Link>
+            )}
           </div>
         </header>
 

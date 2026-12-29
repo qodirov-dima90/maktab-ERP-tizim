@@ -1,9 +1,11 @@
 services:
   - type: web
     name: maktabos-api
+    plan: free
     runtime: docker
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: .
+    healthCheckPath: /api/health
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -14,15 +16,19 @@ services:
       - key: TIMETABLE_SOLVER_URL
         value: https://maktabos-solver.onrender.com
       - key: CORS_ORIGINS
-        value: https://your-vercel-app.vercel.app
+        value: https://web-plum-rho-0367wi3uim.vercel.app,http://localhost:3000
+      - key: AUTO_DB_INIT
+        value: "true"
       - key: NODE_ENV
         value: production
 
   - type: web
     name: maktabos-solver
+    plan: free
     runtime: docker
     dockerfilePath: ./services/timetable-solver/Dockerfile
     dockerContext: ./services/timetable-solver
+    healthCheckPath: /health
 
 databases:
   - name: maktabos-postgres

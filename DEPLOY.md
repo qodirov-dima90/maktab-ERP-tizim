@@ -8,22 +8,20 @@ Ushbu qo'llanma tizimni **1) Xalqaro bulutda tez test qilish (Vercel + Render)**
 
 ### A. Render (PostgreSQL + NestJS API + Python OR-Tools Solver)
 1. [render.com](https://render.com) ga kiring va GitHub repozitoriyasini (`qodirov-dima90/maktab-ERP-tizim`) ulang.
-2. **Blueprints → New Blueprint Instance** ni tanlang — `render.yaml` avtomatik ravishda 3 ta servis yaratadi:
+2. **New → Blueprint** ni tanlang — `render.yaml` avtomatik ravishda 3 ta **bepul (`free`)** servis yaratadi:
    - `maktabos-postgres` (PostgreSQL 16)
-   - `maktabos-api` (NestJS backend)
-   - `maktabos-solver` (Python FastAPI + Google OR-Tools CP-SAT)
-3. Deploy tugagach, Render Shell orqali bazani tayyorlang:
-   ```bash
-   pnpm db:push
-   pnpm db:seed
-   ```
+   - `maktabos-api` (NestJS backend, `/api/health` health check)
+   - `maktabos-solver` (Python FastAPI + Google OR-Tools CP-SAT, `/health` health check)
+3. **Shell shart emas:** `AUTO_DB_INIT=true` o'zgaruvchisi tufayli `maktabos-api` birinchi ishga tushganda avtomatik ravishda `prisma db push --skip-generate` va (agar baza bo'sh bo'lsa) `seed` ni bajaradi.
+4. Agar Render `maktabos-solver` nomiga qo'shimcha suffix qo'shsa, `maktabos-api` ichidagi `TIMETABLE_SOLVER_URL` qiymatini solverning haqiqiy URL manziliga yangilang.
 
 ### B. Vercel (Next.js Veb/PWA + Telegram Mini App)
 1. [vercel.com](https://vercel.com) da repozitoriyani import qiling.
 2. **Root Directory** sifatida `apps/web` ni belgilang (`apps/web/vercel.json` avtomatik ishlaydi).
 3. Environment Variable qo'shing:
    - `NEXT_PUBLIC_API_URL` = `https://<sizning-api>.onrender.com/api`
-4. Vercel bergan URL ni Render'dagi `maktabos-api` ning `CORS_ORIGINS` o'zgaruvchisiga yozing.
+4. `NEXT_PUBLIC_API_URL` ni saqlagach, **Deployments → Redeploy** tugmasini bosing (chunki `NEXT_PUBLIC_*` o'zgaruvchilar build paytida qo'shiladi).
+5. Vercel URL manzili Render'dagi `maktabos-api` ning `CORS_ORIGINS` o'zgaruvchisida mavjudligini tekshiring (boshqa domen ishlatsangiz vergul bilan qo'shing).
 
 ---
 

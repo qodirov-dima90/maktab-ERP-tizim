@@ -368,10 +368,11 @@ export class TimetableController {
       slot: c.slotNumber,
     }));
 
-    const solverUrl = process.env.TIMETABLE_SOLVER_URL || 'http://localhost:8000';
+    const rawSolverUrl = (process.env.TIMETABLE_SOLVER_URL || 'http://localhost:8000').trim().replace(/\/+$/, '');
+    const solverUrl = /^https?:\/\//i.test(rawSolverUrl) ? rawSolverUrl : `http://${rawSolverUrl}`;
     try {
       const ctrl = new AbortController();
-      const timeout = setTimeout(() => ctrl.abort(), 8000);
+      const timeout = setTimeout(() => ctrl.abort(), 15000);
       const res = await fetch(`${solverUrl}/solve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

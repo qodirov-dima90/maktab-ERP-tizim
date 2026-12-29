@@ -1,4 +1,5 @@
 FROM node:22-alpine AS base
+RUN apk add --no-cache openssl
 RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
 WORKDIR /app
 
@@ -12,6 +13,7 @@ RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false
 COPY packages/shared ./packages/shared
 COPY packages/db ./packages/db
 COPY apps/api ./apps/api
+RUN chmod +x apps/api/entrypoint.sh
 
 RUN pnpm --filter @maktab/shared build \
  && pnpm --filter @maktab/db build \
@@ -19,4 +21,4 @@ RUN pnpm --filter @maktab/shared build \
 
 EXPOSE 4000
 ENV NODE_ENV=production
-CMD ["node", "apps/api/dist/main.js"]
+CMD ["./apps/api/entrypoint.sh"]

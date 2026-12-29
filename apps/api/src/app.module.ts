@@ -18,10 +18,12 @@ import { LmsController } from './modules/lms/lms.controller';
 import { TurnstileController } from './modules/turnstile/turnstile.controller';
 import { KitchenWarehouseController } from './modules/operations/kitchen-warehouse.controller';
 import { LibraryTasksController } from './modules/operations/library-tasks.controller';
+import { HealthController } from './modules/health/health.controller';
 
 @Module({
   imports: [AuthModule],
   controllers: [
+    HealthController,
     SchoolsController,
     AcademicController,
     JournalController,
