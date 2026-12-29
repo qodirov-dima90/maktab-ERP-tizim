@@ -1,0 +1,10 @@
+{
+  "name": "MaktabOS — Maktab ERP + LMS",
+  "short_name": "MaktabOS",
+  "description": "Maktab boshqaruv ERP va LMS tizimi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1d4ed8",
+  "icons": []
+}

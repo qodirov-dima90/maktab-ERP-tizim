@@ -1,0 +1,305 @@
+import type { Locale } from '@maktab/shared';
+
+export interface Dictionary {
+  appName: string;
+  greeting: string;
+  roleNames: {
+    super_admin: string;
+    teacher: string;
+    parent: string;
+    student: string;
+  };
+  nav: {
+    dashboard: string;
+    journal: string;
+    attendance: string;
+    homework: string;
+    timetable: string;
+    notes: string;
+    kidsMode: string;
+    dataEntry: string;
+    roles: string;
+    settings: string;
+    tgMiniApp: string;
+  };
+  kpi: {
+    students: string;
+    classes: string;
+    teachers: string;
+    attendance30: string;
+    avgGrade30: string;
+    quality: string;
+    otm: string;
+  };
+  journal: {
+    title: string;
+    hint: string;
+    student: string;
+    avg: string;
+    absent: string;
+    excused: string;
+    late: string;
+    locked: string;
+    saved: string;
+  };
+  settings: {
+    title: string;
+    language: string;
+    theme: string;
+    light: string;
+    dark: string;
+    system: string;
+    roleSwitcher: string;
+  };
+  common: {
+    demoBanner: string;
+    todayLessons: string;
+    lunch: string;
+    points: string;
+    stars: string;
+    noDebt: string;
+  };
+}
+
+export const DICTIONARIES: Record<Locale, Dictionary> = {
+  'uz-Latn': {
+    appName: 'MaktabOS',
+    greeting: 'Assalomu alaykum',
+    roleNames: {
+      super_admin: 'Rahbariyat',
+      teacher: 'Ustoz',
+      parent: 'Ota-ona',
+      student: "O'quvchi",
+    },
+    nav: {
+      dashboard: 'Bosh sahifa',
+      journal: 'Sinf jurnali',
+      attendance: 'Davomat',
+      homework: 'Uyga vazifa',
+      timetable: 'Dars jadvali',
+      notes: 'Izohlar va ball',
+      kidsMode: 'Bola ekrani (0–4)',
+      dataEntry: "Ma'lumot kiritish",
+      roles: 'Rollar va huquqlar',
+      settings: 'Sozlamalar',
+      tgMiniApp: 'Telegram Mini App',
+    },
+    kpi: {
+      students: "O'quvchilar",
+      classes: 'Sinflar',
+      teachers: "O'qituvchilar",
+      attendance30: 'Davomat (30 kun)',
+      avgGrade30: "O'rtacha baho",
+      quality: 'Bilim sifati',
+      otm: "O'zlashtirish (O'TM)",
+    },
+    journal: {
+      title: 'Sinf jurnali',
+      hint: "Katakni bosing va yozing: 5, 4, 3, 2 baho; N sababsiz; S sababli; K kechikdi; Backspace o'chiradi; strelkalar suradi.",
+      student: "O'quvchi",
+      avg: "O'rt.",
+      absent: 'nb',
+      excused: 'sb',
+      late: 'k',
+      locked: 'Qulflangan (00:00)',
+      saved: 'Saqlandi',
+    },
+    settings: {
+      title: 'Sozlamalar',
+      language: 'Til',
+      theme: 'Mavzu',
+      light: "Yorug'",
+      dark: 'Tungi',
+      system: 'Tizim',
+      roleSwitcher: 'Rolni almashtirish (Demo)',
+    },
+    common: {
+      demoBanner: 'Demo rejim · Multi-tenant SaaS: novator.maktabos.uz',
+      todayLessons: 'Bugungi darslar',
+      lunch: 'Tushlik',
+      points: 'ball',
+      stars: 'yulduz',
+      noDebt: "Qarzdorlik yo'q",
+    },
+  },
+  'uz-Cyrl': {
+    appName: 'MaktabOS',
+    greeting: 'Ассалому алайкум',
+    roleNames: {
+      super_admin: 'Раҳбарият',
+      teacher: 'Устоз',
+      parent: 'Ота-она',
+      student: 'Ўқувчи',
+    },
+    nav: {
+      dashboard: 'Бош саҳифа',
+      journal: 'Синф журнали',
+      attendance: 'Давомат',
+      homework: 'Уйга вазифа',
+      timetable: 'Дарс жадвали',
+      notes: 'Изоҳлар ва балл',
+      kidsMode: 'Бола экрани (0–4)',
+      dataEntry: 'Маълумот киритиш',
+      roles: 'Роллар ва ҳуқуқлар',
+      settings: 'Созламалар',
+      tgMiniApp: 'Telegram Mini App',
+    },
+    kpi: {
+      students: 'Ўқувчилар',
+      classes: 'Синфлар',
+      teachers: 'Ўқитувчилар',
+      attendance30: 'Давомат (30 кун)',
+      avgGrade30: 'Ўртача баҳо',
+      quality: 'Билим сифати',
+      otm: 'Ўзлаштириш (ЎТМ)',
+    },
+    journal: {
+      title: 'Синф журнали',
+      hint: 'Катакни босинг ва ёзинг: 5, 4, 3, 2 баҳо; Н сабабсиз; С сабабли; К кечикди; Backspace ўчиради; стрелкалар суради.',
+      student: 'Ўқувчи',
+      avg: 'Ўрт.',
+      absent: 'нб',
+      excused: 'сб',
+      late: 'к',
+      locked: 'Қулфланган (00:00)',
+      saved: 'Сақланди',
+    },
+    settings: {
+      title: 'Созламалар',
+      language: 'Тил',
+      theme: 'Мавзу',
+      light: 'Ёруғ',
+      dark: 'Тунги',
+      system: 'Тизим',
+      roleSwitcher: 'Ролни алмаштириш (Демо)',
+    },
+    common: {
+      demoBanner: 'Демо режим · Multi-tenant SaaS: novator.maktabos.uz',
+      todayLessons: 'Бугунги дарслар',
+      lunch: 'Тушлик',
+      points: 'балл',
+      stars: 'юлдуз',
+      noDebt: 'Қарздорлик йўқ',
+    },
+  },
+  ru: {
+    appName: 'MaktabOS',
+    greeting: 'Добро пожаловать',
+    roleNames: {
+      super_admin: 'Руководство',
+      teacher: 'Учитель',
+      parent: 'Родитель',
+      student: 'Ученик',
+    },
+    nav: {
+      dashboard: 'Главная',
+      journal: 'Классный журнал',
+      attendance: 'Посещаемость',
+      homework: 'Домашние задания',
+      timetable: 'Расписание',
+      notes: 'Заметки и баллы',
+      kidsMode: 'Экран ребёнка (0–4)',
+      dataEntry: 'Ввод данных',
+      roles: 'Роли и права',
+      settings: 'Настройки',
+      tgMiniApp: 'Telegram Mini App',
+    },
+    kpi: {
+      students: 'Ученики',
+      classes: 'Классы',
+      teachers: 'Учителя',
+      attendance30: 'Посещаемость (30 дн.)',
+      avgGrade30: 'Средний балл',
+      quality: 'Качество знаний',
+      otm: 'Успеваемость (ЎТМ)',
+    },
+    journal: {
+      title: 'Классный журнал',
+      hint: 'Нажмите ячейку: 5, 4, 3, 2 оценка; N отсутствие; S уваж.; K опоздание; Backspace удалить; стрелки навигация.',
+      student: 'Ученик',
+      avg: 'Ср.',
+      absent: 'нб',
+      excused: 'ув',
+      late: 'оп',
+      locked: 'Закрыто (00:00)',
+      saved: 'Сохранено',
+    },
+    settings: {
+      title: 'Настройки',
+      language: 'Язык',
+      theme: 'Тема',
+      light: 'Светлая',
+      dark: 'Тёмная',
+      system: 'Системная',
+      roleSwitcher: 'Переключить роль (Демо)',
+    },
+    common: {
+      demoBanner: 'Демо режим · Multi-tenant SaaS: novator.maktabos.uz',
+      todayLessons: 'Уроки сегодня',
+      lunch: 'Обед',
+      points: 'баллов',
+      stars: 'звёзд',
+      noDebt: 'Задолженности нет',
+    },
+  },
+  en: {
+    appName: 'MaktabOS',
+    greeting: 'Welcome',
+    roleNames: {
+      super_admin: 'Management',
+      teacher: 'Teacher',
+      parent: 'Parent',
+      student: 'Student',
+    },
+    nav: {
+      dashboard: 'Dashboard',
+      journal: 'Class Register',
+      attendance: 'Attendance',
+      homework: 'Homework',
+      timetable: 'Timetable',
+      notes: 'Notes & Points',
+      kidsMode: 'Kids Mode (0–4)',
+      dataEntry: 'Data Entry',
+      roles: 'Roles & Permissions',
+      settings: 'Settings',
+      tgMiniApp: 'Telegram Mini App',
+    },
+    kpi: {
+      students: 'Students',
+      classes: 'Classes',
+      teachers: 'Teachers',
+      attendance30: 'Attendance (30d)',
+      avgGrade30: 'Avg Grade',
+      quality: 'Knowledge Quality',
+      otm: 'Mastery (OTM)',
+    },
+    journal: {
+      title: 'Class Register',
+      hint: 'Click a cell and type: 5, 4, 3, 2 grade; N absent; S excused; K late; Backspace clears; arrows navigate.',
+      student: 'Student',
+      avg: 'Avg',
+      absent: 'abs',
+      excused: 'exc',
+      late: 'late',
+      locked: 'Locked (00:00)',
+      saved: 'Saved',
+    },
+    settings: {
+      title: 'Settings',
+      language: 'Language',
+      theme: 'Theme',
+      light: 'Light',
+      dark: 'Dark',
+      system: 'System',
+      roleSwitcher: 'Switch Role (Demo)',
+    },
+    common: {
+      demoBanner: 'Demo Mode · Multi-tenant SaaS: novator.maktabos.uz',
+      todayLessons: "Today's Lessons",
+      lunch: 'Lunch',
+      points: 'pts',
+      stars: 'stars',
+      noDebt: 'No balance due',
+    },
+  },
+};

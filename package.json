@@ -1,0 +1,19 @@
+{
+  "name": "maktab-erp-tizim",
+  "private": true,
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @maktab/shared build && pnpm --filter @maktab/db build && pnpm --filter @maktab/api build && pnpm --filter @maktab/web build",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @maktab/db generate",
+    "db:push": "pnpm --filter @maktab/db push",
+    "db:migrate": "pnpm --filter @maktab/db migrate:dev",
+    "db:seed": "pnpm --filter @maktab/db seed",
+    "db:studio": "pnpm --filter @maktab/db studio"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  }
+}
